@@ -1,0 +1,4 @@
+﻿src/screens/PreviewScreen.tsx(19,3): error TS6133: 'previousImage' is declared but its value is never read.
+src/screens/PreviewScreen.tsx(21,3): error TS6133: 'onToggleCompare' is declared but its value is never read.
+src/screens/PreviewScreen.tsx(23,3): error TS6133: 'previousAnalysis' is declared but its value is never read.
+src/screens/PreviewScreen.tsx(24,3): error TS6133: 'comparison' is declared but its value is never read.

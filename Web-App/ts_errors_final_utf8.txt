@@ -1,0 +1,4 @@
+﻿src/App.tsx(432,13): error TS2322: Type '{ onNavigate: (screen: Screen, options?: { replace?: boolean | undefined; } | undefined) => void; onLogout: () => Promise<void>; onResetOnboarding: () => void; currentUser: User | null; }' is not assignable to type 'IntrinsicAttributes & ProfileScreenProps'.
+  Property 'onResetOnboarding' does not exist on type 'IntrinsicAttributes & ProfileScreenProps'.
+src/App.tsx(466,20): error TS2322: Type '{ onNavigate: (screen: Screen, options?: { replace?: boolean | undefined; } | undefined) => void; }' is not assignable to type 'IntrinsicAttributes & AlertBannerProps'.
+  Property 'onNavigate' does not exist on type 'IntrinsicAttributes & AlertBannerProps'.

@@ -1,0 +1,3 @@
+﻿src/screens/AlertBanner.tsx(47,29): error TS6133: 'onNavigate' is declared but its value is never read.
+src/screens/ProfileScreen.tsx(22,55): error TS6133: 'onResetOnboarding' is declared but its value is never read.
+src/screens/WoundProgressScreen.tsx(511,136): error TS18046: 'v' is of type 'unknown'.

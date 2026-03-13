@@ -2,6 +2,11 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 import urllib.parse as _urlparse
+from PIL import ImageFile
+
+# Fix for "OSError: image file is truncated"
+ImageFile.LOAD_TRUNCATED_IMAGES = True
+
 
 # ─────────────────────────────────────────────────────────────
 # Base directory
@@ -126,20 +131,27 @@ USE_TZ = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ─────────────────────────────────────────────────────────────
-# Gemini / Upload / Email Config
+# Upload / Email Config
 # ─────────────────────────────────────────────────────────────
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 OTP_EXPIRY_MINUTES = 10
 UPLOAD_DIR = str(BASE_DIR / "uploads")
 MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", 10485760))
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
-SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "")
-SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")
+# Email Configuration (SMTP)
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("SMTP_PORT", 587))
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.getenv("SMTP_USERNAME", "")
+EMAIL_HOST_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 
-# SendGrid API – works on Render, sends to any email, only needs single sender verification
-SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY", "")
+_from_name = os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")
+_from_email = os.getenv("SMTP_FROM_EMAIL", "no-reply@woundcare.com")
+DEFAULT_FROM_EMAIL = f'{_from_name} <{_from_email}>'
+
+SMTP_FROM_NAME = _from_name
 
 # ─────────────────────────────────────────────────────────────
 # Templates

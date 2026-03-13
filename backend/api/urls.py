@@ -1,5 +1,5 @@
 from django.urls import path
-from api.views import auth, upload, classify, recommend, history, comparison, validate
+from api.views import auth, upload, classify, recommend, history, comparison, validate, analyze
 
 urlpatterns = [
     # ─── Auth ────────────────────────────────────────────────────────────────
@@ -16,6 +16,9 @@ urlpatterns = [
 
     # ─── Upload ───────────────────────────────────────────────────────────────
     path('upload',            upload.upload_image),
+
+    # ─── Unified Analyze ──────────────────────────────────────────────────────
+    path('analyze_full',      analyze.analyze_full),
 
     # ─── Classify ─────────────────────────────────────────────────────────────
     path('classify',          classify.classify_wound),

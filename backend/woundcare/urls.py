@@ -18,7 +18,6 @@ def health(request):
     return Response({
         "status": "healthy",
         "database": "postgresql",
-        "gemini_api": "configured" if settings.GEMINI_API_KEY else "not configured",
     })
 
 urlpatterns = [
