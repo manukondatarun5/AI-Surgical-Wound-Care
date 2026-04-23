@@ -45,6 +45,7 @@ interface AnalysisContextType {
   compareWithSpecificWound: (baseWoundId: string, currentWoundId: string) => Promise<ComparisonResult | null>;
   generateRecommendations: () => CareRecommendation[];
   saveToHistory: () => void;
+  confirmReport: () => Promise<void>;
   getWoundById: (id: string) => StoredWoundData | undefined;
   addNewScanToWound: (woundId: string, imageData: string) => Promise<{ analysis: WoundAnalysisResult; comparison: ComparisonResult | null }>;
   addWoundToHistory: (imageData: string, analysis: WoundAnalysisResult, patientAnswers: PatientAnswers, comparison?: ComparisonResult | null) => void;
@@ -70,28 +71,16 @@ export const useAnalysis = () => {
   return context;
 };
 
-// Load wound history from localStorage
-const loadHistory = (): StoredWoundData[] => {
-  try {
-    const saved = localStorage.getItem('woundHistory');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return parsed.map((item: StoredWoundData) => ({
-        ...item,
-        timestamp: new Date(item.timestamp),
-        analysis: {
-          ...item.analysis,
-          timestamp: new Date(item.analysis.timestamp),
-        },
-      }));
-    }
-  } catch (e) {
-    console.error('Failed to load wound history:', e);
-  }
-  return [];
-};
+// Local storage loading disabled in favor of strict backend persistence
+const loadHistory = (): StoredWoundData[] => [];
 
-// Save wound history to localStorage
+// Stale localStorage cleanup to prevent history leaks from previous versions
+const clearStaleHistory = () => {
+  if (localStorage.getItem('woundHistory')) {
+    console.log('[CONTEXT] Clearing stale woundHistory from localStorage');
+    localStorage.removeItem('woundHistory');
+  }
+};
 
 
 export const AnalysisProvider = ({ children }: { children: React.ReactNode }) => {
@@ -110,6 +99,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
 
   // Fetch Cases on mount
   useEffect(() => {
+    clearStaleHistory();
     refreshCases();
   }, []);
 
@@ -117,26 +107,12 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
     if (!currentCase) return;
 
     try {
-      const data = await backendAPI.getHistory(1, currentCase.id);
+      const data = await backendAPI.getHistory(undefined, currentCase.id);
       if (data.success && Array.isArray(data.wounds)) {
         console.log('Fetched remote history:', data.wounds);
 
         const remoteHistory: StoredWoundData[] = data.wounds.map((w: any) => {
-<<<<<<< HEAD
-          // Backend returns paths like: uploads/wound_xxx.jpg
-          const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
-          const cleanPath = w.image_path.replace(/^\/+/, '');
-          const imageUrl = w.image_path.includes('http') ? w.image_path : `${apiHost}/${cleanPath}`;
-=======
-          // Backend returns either full absolute URLs (production) or relative paths (local)
-          const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
-          let imageUrl = w.image_path;
-
-          if (imageUrl && !imageUrl.startsWith('http')) {
-            const cleanPath = imageUrl.replace(/^\/+/, '');
-            imageUrl = `${apiHost}/${cleanPath}`;
-          }
->>>>>>> origin/main
+          const imageUrl = backendAPI.localizeUrl(w.image_path);
           console.log('Wound image mapping:', { original: w.image_path, final: imageUrl });
 
           // Use persisted analysis if available (Fixes "score not updating" issue)
@@ -146,14 +122,18 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
               {
                 ...persistedAnalysis,
                 timestamp: new Date(w.upload_date),
-                healingScore: persistedAnalysis.healingScore || persistedAnalysis.overallHealth || 70,
+                healingScore: w.healing_score ?? persistedAnalysis.healingScore ?? persistedAnalysis.overallHealth ?? 70,
+                riskLevel: w.risk_level || persistedAnalysis.riskLevel || 'normal',
+                boundaryImage: w.classification?.boundary_image || persistedAnalysis.boundaryImage,
+                overlayImage: w.classification?.overlay_image || persistedAnalysis.overlayImage,
+                severityLevel: w.severity_level || persistedAnalysis.severityLevel,
+                severityLabel: w.severity_label || persistedAnalysis.severityLabel,
                 backendResults: {
                   ...persistedAnalysis.backendResults,
                   classification: w.classification,
                   recommendation: w.recommendation
                 },
-                boundaryImage: persistedAnalysis.lab_metrics?.boundary_image || persistedAnalysis.boundary_image,
-                overlayImage: persistedAnalysis.lab_metrics?.overlay_image || persistedAnalysis.overlay_image
+                tissueColor: persistedAnalysis.tissue_composition || persistedAnalysis.tissueColor || { red: 0, pink: 0, yellow: 0, black: 0, white: 0 }
               },
               w.classification,
               w.recommendation
@@ -181,10 +161,10 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
             if (type.includes('healing')) healingStage = 'proliferative';
           }
 
-          const repairedAnalysis = woundAnalysisService.repairLegacyAnalysis(
+          const fallbackAnalysis = woundAnalysisService.repairLegacyAnalysis(
             {
-              overallHealth: w.analysis?.overallHealth || 70,
-              healingScore: w.analysis?.healingScore || w.analysis?.overallHealth || 70,
+              overallHealth: w.analysis?.overallHealth ?? 70,
+              healingScore: w.analysis?.healingScore ?? w.analysis?.overallHealth ?? 70,
               rednessLevel: w.redness_level ?? w.analysis?.rednessLevel ?? 0,
               swellingLevel: w.analysis?.swellingLevel ?? 0,
               dischargeDetected: w.discharge_detected != null ? !!w.discharge_detected : !!w.analysis?.dischargeDetected,
@@ -194,6 +174,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
               tissueColor: w.tissue_composition || w.analysis?.tissueColor || { red: 0, pink: 0, yellow: 0, black: 0, white: 0 },
               healingStage: healingStage,
               riskLevel: riskLevel,
+              woundType: w.classification?.wound_type || 'Wound',
               confidence: w.classification ? w.classification.confidence : 0,
               detectedFeatures: w.classification ? [`AI Detection: ${w.classification.wound_type}`] : [],
               timestamp: new Date(w.upload_date),
@@ -204,7 +185,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
               },
               boundaryImage: w.analysis?.lab_metrics?.boundary_image || w.analysis?.boundary_image,
               overlayImage: w.analysis?.lab_metrics?.overlay_image || w.analysis?.overlay_image,
-              ...woundAnalysisService.generateStatusInfo(w.analysis?.overallHealth || 70, riskLevel)
+              ...woundAnalysisService.generateStatusInfo(w.analysis?.overallHealth ?? 70, riskLevel)
             },
             w.classification,
             w.recommendation
@@ -216,7 +197,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
             imageData: imageUrl,
             patientAnswers: defaultAnswers,
             timestamp: new Date(w.upload_date),
-            analysis: repairedAnalysis
+            analysis: fallbackAnalysis
           };
         });
 
@@ -252,21 +233,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
       const data = await backendAPI.getCases();
       if (data.success && Array.isArray(data.cases)) {
         const mappedCases = data.cases.map((c: any) => {
-<<<<<<< HEAD
-          // Backend returns paths like: uploads/wound_xxx.jpg
-          const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
-          const cleanPath = c.latest_image ? c.latest_image.replace(/^\/+/, '') : '';
-          const imageUrl = c.latest_image ? (c.latest_image.includes('http') ? c.latest_image : `${apiHost}/${cleanPath}`) : undefined;
-=======
-          // Backend returns either full absolute URLs (production) or relative paths (local)
-          const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
-          let imageUrl = c.latest_image;
-
-          if (imageUrl && !imageUrl.startsWith('http')) {
-            const cleanPath = imageUrl.replace(/^\/+/, '');
-            imageUrl = `${apiHost}/${cleanPath}`;
-          }
->>>>>>> origin/main
+          const imageUrl = backendAPI.localizeUrl(c.latest_image);
           console.log('Case image mapping:', { original: c.latest_image, final: imageUrl });
           return {
             ...c,
@@ -285,10 +252,12 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
 
   const createNewCase = async (name: string, description?: string): Promise<WoundCase> => {
     const data = await backendAPI.createCase(name, description);
+    // Robustly handle both {case: {...}} and direct {...} formats
+    const caseData = data.case || data;
     await refreshCases();
     return {
-      ...data.case,
-      id: data.case.id.toString(),
+      ...caseData,
+      id: caseData.id.toString(),
       woundCount: 0
     };
   };
@@ -354,7 +323,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
       // Try local comparison first if analysis data is rich enough
       // But the user requested Gemini API comparison specifically for accuracy
       try {
-        console.log(`Requesting AI comparison for wounds ${baseWoundId} vs ${currentWoundId}`);
+        console.log(`Requesting local comparison for wounds ${baseWoundId} vs ${currentWoundId}`);
         const result = await backendAPI.compareWounds(baseWoundId, currentWoundId);
         if (result.success && result.comparison) {
           console.log("AI comparison successful:", result.comparison);
@@ -399,6 +368,25 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
     refreshWoundHistory();
   }, [refreshCases, refreshWoundHistory]);
 
+  const confirmReport = useCallback(async () => {
+    if (!currentAnalysis?.backendResults?.upload?.wound_id) {
+      console.warn("No wound ID found to confirm");
+      return;
+    }
+    
+    try {
+      await backendAPI.confirmWound(
+        currentAnalysis.backendResults.upload.wound_id.toString(),
+        currentAnalysis
+      );
+      // Refresh to ensure history shows the newly confirmed wound
+      await refreshCases();
+      await refreshWoundHistory();
+    } catch (error) {
+      console.error("Failed to confirm wound report:", error);
+    }
+  }, [currentAnalysis, refreshCases, refreshWoundHistory]);
+
   const getWoundById = useCallback((id: string): StoredWoundData | undefined => {
     return woundHistory.find(w => w.id === id);
   }, [woundHistory]);
@@ -430,12 +418,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
 
     const updatedHistory = [newEntry, ...woundHistory];
     setWoundHistory(updatedHistory);
-    // disable local storage sync strictly when using backend
-    // saveHistory(updatedHistory); 
-
-    // Trigger remote refresh to ensure data persistence check
-    saveToHistory();
-  }, [woundHistory, currentCase, saveToHistory]);
+  }, [woundHistory, currentCase]);
 
   const persistAdjustedAnalysis = useCallback(async (woundId: string, analysis: WoundAnalysisResult) => {
     try {
@@ -478,6 +461,7 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
         compareWithSpecificWound,
         generateRecommendations,
         saveToHistory,
+        confirmReport,
         getWoundById,
         addNewScanToWound,
         addWoundToHistory,

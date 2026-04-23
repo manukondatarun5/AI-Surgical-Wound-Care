@@ -1,4 +1,5 @@
 // Comprehensive AI Assistant Service for Surgical Wound Care
+import { backendAPI } from './BackendAPIService';
 
 export interface AIResponse {
   message: string;
@@ -9,6 +10,7 @@ export interface AIResponse {
   relatedTopicsKeys?: string[];
   disclaimer?: string;
   disclaimerKey?: string;
+  isAI?: boolean;
 }
 
 interface KnowledgeBase {
@@ -1801,5 +1803,29 @@ For specific medical concerns, please contact your healthcare provider.`,
         "Do I need a second opinion?"
       ]
     };
+  },
+
+  async askOllama(prompt: string): Promise<AIResponse> {
+    try {
+      const result = await backendAPI.post('/chat/ollama', { prompt });
+      
+      if (result && result.success) {
+        return {
+          message: result.response,
+          confidence: 95,
+          urgency: 'low',
+          disclaimer: 'This is AI-generated educational content. Consult a doctor for medical decisions.',
+          disclaimerKey: 'chatDisclaimer',
+          isAI: true
+        };
+      }
+      
+      throw new Error(result?.error || 'Failed to get AI response');
+    } catch (error) {
+      console.error("AI Assistant Error:", error);
+      // Fallback to local logic if backend fails
+      const fallback = this.getResponse(prompt);
+      return { ...fallback, isAI: false };
+    }
   }
 };

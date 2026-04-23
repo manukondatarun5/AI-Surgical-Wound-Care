@@ -88,7 +88,7 @@ export function OTPVerificationScreen({ email, initialMessage, onNavigate, onVer
     };
 
     return (
-        <div className="min-h-screen bg-[#F9FBFF] flex flex-col transition-colors">
+        <div className="min-h-screen bg-medical-bg flex flex-col transition-colors">
             {/* Header */}
             <div className="p-4">
                 <button

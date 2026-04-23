@@ -3,6 +3,9 @@ import { Screen } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { Heart } from 'lucide-react';
+import logo1 from '../assets/sse_logo_1.png';
+import logo2 from '../assets/sse_logo_2.png';
+
 
 interface LoginScreenProps {
   onNavigate: (screen: Screen) => void;
@@ -43,9 +46,20 @@ export function LoginScreen({ onNavigate }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] flex flex-col transition-colors">
+    <div className="min-h-screen bg-medical-bg flex flex-col transition-colors relative">
+
+      {/* Corner Logos */}
+      <div className="absolute top-10 left-4 z-50">
+        <img src={logo1} alt="Logo 1" className="w-14 h-14 object-contain" />
+      </div>
+      <div className="absolute top-10 right-4 z-50">
+        <img src={logo2} alt="Logo 2" className="w-14 h-14 object-contain" />
+      </div>
+
       {/* Header */}
-      <div className="flex-1 flex flex-col justify-center px-6 py-12">
+      {/* Header */}
+      <div className="flex-1 flex flex-col justify-center px-6 py-12 pt-28">
+
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-6">
@@ -174,19 +188,14 @@ export function LoginScreen({ onNavigate }: LoginScreenProps) {
 
       {/* Footer */}
       <div className="p-6">
-<<<<<<< HEAD
-        <p className="text-xs text-gray-500 text-center">
-          By signing in, you agree to our <span className="font-semibold text-gray-700">Terms &amp; Conditions</span> and <span className="font-semibold text-gray-700">Privacy Policy</span>
-=======
         <p className="text-xs text-gray-400 text-center">
           {t('bySigningIn')}{' '}
           <button className="text-[#2F80ED]">{t('termsConditions')}</button>
           {' '}{t('and')}{' '}
           <button className="text-[#2F80ED]">{t('privacyPolicy')}</button>
->>>>>>> origin/main
         </p>
         {/* SIMATS Branding */}
-        <p className="text-center text-xs text-gray-400 mt-3">Powered by SIMATS Engineering</p>
+        <p className="text-center text-xs text-black mt-3"><strong>Powered by SIMATS Engineering</strong></p>
       </div>
     </div>
   );

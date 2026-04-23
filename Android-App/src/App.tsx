@@ -4,22 +4,23 @@ import { HomeScreen } from './screens/HomeScreen';
 import { UploadScreen } from './screens/UploadScreen';
 import { QuestionsScreen } from './screens/QuestionsScreen';
 import { PreviewScreen } from './screens/PreviewScreen';
-import { ProgressScreen } from './screens/ProgressScreen';
+import { WoundProgressScreen } from './screens/WoundProgressScreen';
 import { CareAdviceScreen } from './screens/CareAdviceScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
-import { ChatAssistantScreen } from './screens/ChatAssistantScreen';
+import { FAQScreen } from './screens/FAQScreen';
+import { AIAssistanceScreen } from './screens/AIAssistanceScreen';
 import { WoundTypesScreen } from './screens/WoundTypesScreen';
 import { WoundDetailScreen } from './screens/WoundDetailScreen';
 import { VisualLibraryScreen } from './screens/VisualLibraryScreen';
 import { HealingLevelsScreen } from './screens/HealingLevelsScreen';
 import { DailyTipsScreen } from './screens/DailyTipsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
-import { WoundProgressScreen } from './screens/WoundProgressScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { SignUpScreen } from './screens/SignUpScreen';
 import { OTPVerificationScreen } from './screens/OTPVerificationScreen';
 import { ForgotPasswordScreen } from './screens/ForgotPasswordScreen';
+import { SignUpSuccessScreen } from './screens/SignUpSuccessScreen';
 import { AnalysisProvider, useAnalysis } from './context/AnalysisContext';
 import { AppSettingsProvider, useAppSettings } from './context/AppSettingsContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -47,19 +48,11 @@ const resetOnboarding = () => {
   localStorage.removeItem('hasSeenOnboarding');
 };
 
-function AppContent() {
+function AppContent({ showSplash }: { showSplash: boolean }) {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const { settings } = useAppSettings();
   const [hasOnboarded, setHasOnboarded] = useState(hasSeenOnboarding);
-  const [showSplash, setShowSplash] = useState(true);
 
-  // ── Splash Screen Timer (2 seconds) ───────────────────────────────────
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowSplash(false);
-    }, 2000);
-    return () => clearTimeout(timer);
-  }, []);
 
   // ── Configure Status Bar for Full-Frame ──────────────────────────────
   useEffect(() => {
@@ -103,16 +96,14 @@ function AppContent() {
   const [otpEmail, setOtpEmail] = useState<string>('');
   const [otpInitialMessage, setOtpInitialMessage] = useState<string | undefined>();
   const [legalType, setLegalType] = useState<'privacy' | 'terms'>('privacy');
-  const [compareMode, setCompareMode] = useState(false);
 
   const {
     woundHistory,
     currentAnalysis,
     setCurrentAnalysis,
-    comparisonResult,
     setCurrentImage,
-    compareWithPrevious,
     saveToHistory,
+    confirmReport,
     persistAdjustedAnalysis
   } = useAnalysis();
 
@@ -184,14 +175,11 @@ function AppContent() {
     navigate('login', { replace: true });
   }, [navigate]);
 
-<<<<<<< HEAD
-=======
   const handleResetOnboarding = useCallback(() => {
     resetOnboarding();
     setHasOnboarded(false);
     navigate('onboarding', { replace: true });
   }, [navigate]);
->>>>>>> origin/main
 
   // Redirect to login if not authenticated (and not on auth screens)
   useEffect(() => {
@@ -227,8 +215,8 @@ function AppContent() {
           else if (backendRisk.includes('High') || backendRisk.includes('Infected')) mappedRisk = 'infected';
           else if (backendRisk.includes('Moderate')) mappedRisk = 'warning';
 
-          const finalHealth = personalized.severity_score
-            ? Math.max(0, Math.min(100, 100 - Math.round((personalized.severity_score / 300) * 100)))
+          const finalHealth = personalized.severity_score !== undefined
+            ? Math.round(personalized.severity_score)
             : currentAnalysis.overallHealth;
 
           analysisToUse = {
@@ -277,18 +265,14 @@ function AppContent() {
       const recs = woundAnalysisService.generateCareRecommendations(analysisToUse, answers);
       setCareRecommendations(recs);
 
-      // 4. Compare with previous if exists (using updated analysis)
-      if (woundHistory.length > 0) {
-        compareWithPrevious(analysisToUse);
-      }
     }
 
     navigate('preview');
-  }, [navigate, uploadedImage, currentAnalysis, woundHistory, compareWithPrevious, settings.notifications.push]);
+  }, [navigate, uploadedImage, currentAnalysis, woundHistory, settings.notifications.push]);
 
-  const handleAddToHistory = useCallback(() => {
-    saveToHistory();
-  }, [saveToHistory]);
+  const handleAddToHistory = useCallback(async () => {
+    await confirmReport();
+  }, [confirmReport]);
 
   const handleSelectWoundType = useCallback((woundType: WoundType) => {
     setSelectedWoundType(woundType);
@@ -328,9 +312,11 @@ function AppContent() {
             email={otpEmail}
             initialMessage={otpInitialMessage}
             onNavigate={navigate}
-            onVerified={() => navigate('login', { replace: true })}
+            onVerified={() => navigate('signup-success')}
           />
         );
+      case 'signup-success':
+        return <SignUpSuccessScreen onNavigate={navigate} />;
       case 'forgot-password':
         return <ForgotPasswordScreen onNavigate={navigate} />;
       case 'home':
@@ -351,25 +337,22 @@ function AppContent() {
           />
         );
       case 'preview':
-        const prevScan = woundHistory.length > 0 ? woundHistory[0] : null;
         return (
           <PreviewScreen
             onNavigate={navigate}
             currentImage={uploadedImage}
-            previousImage={prevScan?.imageData || null}
-            compareMode={compareMode}
-            onToggleCompare={() => setCompareMode(!compareMode)}
             analysis={currentAnalysis}
-            previousAnalysis={prevScan?.analysis || null}
-            comparison={comparisonResult}
           />
         );
       case 'progress':
+        // Redirecting 'progress' to 'wound-progress' for case-based tracking
         return (
-          <ProgressScreen
+          <WoundProgressScreen
             onNavigate={navigate}
-            patientAnswers={patientAnswers}
-            analysis={currentAnalysis}
+            onGoBack={goBack}
+            woundHistory={convertedHistory}
+            onAddNewScan={handleAddNewScan}
+            selectedWound={selectedWoundForProgress}
           />
         );
       case 'advice':
@@ -402,11 +385,9 @@ function AppContent() {
           />
         );
       case 'chat':
-        return (
-          <ChatAssistantScreen
-            onNavigate={navigate}
-          />
-        );
+        return <AIAssistanceScreen onNavigate={navigate} />;
+      case 'faqs':
+        return <FAQScreen onNavigate={navigate} />;
       case 'wound-types':
         return (
           <WoundTypesScreen
@@ -432,10 +413,7 @@ function AppContent() {
           <ProfileScreen
             onNavigate={navigate}
             onLogout={handleLogout}
-<<<<<<< HEAD
-=======
             onResetOnboarding={handleResetOnboarding}
->>>>>>> origin/main
             currentUser={user}
           />
         );
@@ -453,24 +431,23 @@ function AppContent() {
   // Show splash screen for 2 seconds
   if (showSplash || isLoading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center transition-all duration-500">
-        <div className="text-center w-full h-full flex flex-col items-center justify-center">
+      <div className="fixed inset-0 bg-[#F0F7FF] flex items-center justify-center transition-all duration-500 z-[9999]">
+        <div className="text-center w-full h-full flex flex-col items-center justify-center relative">
           <img
             src="/splash.png"
             alt="Splash Screen"
             className="w-full h-full object-cover animate-fade-in"
           />
-<<<<<<< HEAD
-          <p className="absolute bottom-6 left-0 right-0 text-center text-xs text-gray-400">Powered by SIMATS Engineering</p>
-=======
->>>>>>> origin/main
+          <p className="absolute bottom-8 left-0 right-0 text-center text-xs text-black">
+            <strong>Powered by SIMATS Engineering</strong>
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen-safe bg-[#F9FBFF] pt-safe pb-safe transition-colors duration-200">
+    <div className="min-h-screen-safe bg-medical-bg pt-safe pb-safe transition-colors duration-200">
       {/* Global alert overlay — appears above all screens */}
       <AlertBanner />
       {renderScreen()}
@@ -478,22 +455,32 @@ function AppContent() {
   );
 }
 
-function AppWrapper() {
+function AppWrapper({ showSplash }: { showSplash: boolean }) {
   const { user } = useAuth();
   // Using user.id as key forces AnalysisProvider to unmount and remount on login/logout,
   // completely clearing the previous user's state and triggering a fresh data fetch.
   return (
     <AnalysisProvider key={user?.id || 'guest'}>
-      <AppContent />
+      <AppContent showSplash={showSplash} />
     </AnalysisProvider>
   );
 }
 
 export function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
+  // ── Splash Screen Timer (2 seconds) ───────────────────────────────────
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShowSplash(false);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <AppSettingsProvider>
       <AuthProvider>
-        <AppWrapper />
+        <AppWrapper showSplash={showSplash} />
       </AuthProvider>
     </AppSettingsProvider>
   );

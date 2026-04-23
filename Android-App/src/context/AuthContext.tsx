@@ -10,6 +10,7 @@ interface AuthContextType {
     logout: () => Promise<void>;
     verifyOTP: (email: string, otp: string) => Promise<{ success: boolean; error?: string }>;
     resendOTP: (email: string) => Promise<{ success: boolean; error?: string }>;
+    updateProfile: (data: any) => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -58,6 +59,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
     };
 
+    const updateProfile = async (data: any) => {
+        const response = await authService.updateProfile(data);
+        if (response.success && response.user) {
+            setUser(response.user);
+        }
+        return response;
+    };
+
     return (
         <AuthContext.Provider value={{
             user,
@@ -67,7 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             signup,
             logout,
             verifyOTP: authService.verifyOTP.bind(authService),
-            resendOTP: authService.resendOTP.bind(authService)
+            resendOTP: authService.resendOTP.bind(authService),
+            updateProfile
         }}>
             {children}
         </AuthContext.Provider>

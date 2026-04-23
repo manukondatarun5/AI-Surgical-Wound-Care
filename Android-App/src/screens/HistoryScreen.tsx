@@ -12,7 +12,7 @@ interface HistoryScreenProps {
 
 export function HistoryScreen({ onNavigate, onGoBack, history: _history, onSelectWound: _onSelectWound }: HistoryScreenProps) {
   const { woundCases, createNewCase, setCurrentCase, deleteCase } = useAnalysis();
-  const { t, settings } = useAppSettings();
+  const { t } = useAppSettings();
   const [showNewCaseModal, setShowNewCaseModal] = useState(false);
   const [newCaseName, setNewCaseName] = useState('');
   const [newCaseDesc, setNewCaseDesc] = useState('');
@@ -23,7 +23,7 @@ export function HistoryScreen({ onNavigate, onGoBack, history: _history, onSelec
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return t('next'); // Or a "New" key if I added one
-    return new Date(dateString).toLocaleDateString(settings.language, {
+    return new Date(dateString).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric'
@@ -76,7 +76,7 @@ export function HistoryScreen({ onNavigate, onGoBack, history: _history, onSelec
 
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20 transition-colors">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20 transition-colors">
       {/* Header */}
       <div className="flex items-center justify-between pt-4 pb-6">
         <div className="flex items-center gap-4">
@@ -319,6 +319,7 @@ export function HistoryScreen({ onNavigate, onGoBack, history: _history, onSelec
           </div>
         </div>
       )}
+
     </div>
   );
 }

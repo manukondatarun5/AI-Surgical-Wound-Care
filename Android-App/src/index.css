@@ -5,19 +5,23 @@
   --color-success: #27AE60;
   --color-warning: #F2994A;
   --color-danger: #EB5757;
-  --color-background: #F9FBFF;
+  --color-background: #F0F7FF;
+  --color-medical-bg: #F0F7FF;
+  --color-medical-surface: #FFFFFF;
 }
 
 :root {
-  background-color: #F9FBFF;
+  background-color: #5382b8;
 }
 
-html, body, #root {
+html,
+body,
+#root {
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: #F9FBFF;
+  background-color: #F0F7FF;
   overflow-x: hidden;
   /* Disable native browser callouts (long-press menus/previews) */
   -webkit-touch-callout: none;
@@ -26,7 +30,8 @@ html, body, #root {
 }
 
 /* Allow text selection in input fields and textareas */
-input, textarea {
+input,
+textarea {
   user-select: text;
   -webkit-touch-callout: default;
 }

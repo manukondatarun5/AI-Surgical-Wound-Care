@@ -13,7 +13,7 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True
 # ─────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Load .env (works locally; Render uses env variables)
+# Load .env (works locally)
 load_dotenv(BASE_DIR / ".env")
 
 # ─────────────────────────────────────────────────────────────
@@ -28,7 +28,6 @@ DEBUG = os.getenv("DEBUG", "False") == "True"
 
 ALLOWED_HOSTS = [
     "*",
-    ".onrender.com",
 ]
 
 # ─────────────────────────────────────────────────────────────
@@ -51,7 +50,6 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.common.CommonMiddleware",
 ]
 
@@ -105,10 +103,6 @@ REST_FRAMEWORK = {
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
-STATICFILES_STORAGE = (
-    "whitenoise.storage.CompressedManifestStaticFilesStorage"
-)
-
 MEDIA_URL = "/uploads/"
 MEDIA_ROOT = BASE_DIR / "uploads"
 
@@ -138,22 +132,15 @@ EMAIL_PORT = int(os.getenv("SMTP_PORT", 587))
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = os.getenv("SMTP_USERNAME", "")
 EMAIL_HOST_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-<<<<<<< HEAD
-
 _from_name = os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")
 _from_email = os.getenv("SMTP_FROM_EMAIL", "no-reply@woundcare.com")
 DEFAULT_FROM_EMAIL = f'{_from_name} <{_from_email}>'
 
+SMTP_FROM_EMAIL = _from_email
 SMTP_FROM_NAME = _from_name
-=======
-DEFAULT_FROM_EMAIL = f'{os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")} <{os.getenv("SMTP_FROM_EMAIL", "")}>'
-
-SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "")
-SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")
 
 # Prevent SMTP from hanging the gunicorn worker (10 second limit)
 EMAIL_TIMEOUT = 10
->>>>>>> origin/main
 
 # ─────────────────────────────────────────────────────────────
 # Templates
@@ -168,3 +155,23 @@ TEMPLATES = [
         },
     },
 ]
+
+# ─────────────────────────────────────────────────────────────
+# Logging (Suppress verbose dev logs)
+# ─────────────────────────────────────────────────────────────
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+        },
+    },
+    'loggers': {
+        'django.server': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}

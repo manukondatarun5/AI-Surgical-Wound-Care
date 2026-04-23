@@ -1,20 +1,8 @@
-<<<<<<< HEAD
-import { CapacitorConfig } from '@capacitor/cli';
-
-const config: CapacitorConfig = {
-    appId: 'com.surgiai.woundcare',
-    appName: 'SurgiAI Wound Care',
-    webDir: 'dist',
-    bundledWebRuntime: false,
-    server: {
-        androidScheme: 'http'
-    }
-=======
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.surgical.woundcare',
-  appName: 'SurgiAI WoundCare',
+  appId: 'com.surgiai.woundcare',
+  appName: 'SurgiAI Wound Care',
   webDir: 'dist',
   server: {
     androidScheme: 'http',
@@ -31,7 +19,6 @@ const config: CapacitorConfig = {
       splashImmersive: true,
     }
   }
->>>>>>> origin/main
 };
 
 export default config;

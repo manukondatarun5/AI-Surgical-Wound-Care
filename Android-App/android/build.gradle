@@ -24,8 +24,6 @@ allprojects {
     }
 }
 
-<<<<<<< HEAD
-=======
 subprojects {
     afterEvaluate { project ->
         if (project.plugins.hasPlugin("java")) {
@@ -45,8 +43,6 @@ subprojects {
         }
     }
 }
-
->>>>>>> origin/main
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

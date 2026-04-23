@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Screen, WoundType } from '../types';
 
 import { woundTypes } from '../data/woundData';
@@ -14,19 +13,16 @@ const idToKeyMap: Record<string, string> = {
   'clean-contaminated': 'cleanContaminated',
   'contaminated': 'contaminated',
   'infected': 'infected',
-<<<<<<< HEAD
   'post-surgical-incisions': 'postSurgicalIncisions',
   'cesarean-section': 'cesareanSection',
   'orthopedic-surgery': 'orthopedicSurgery',
   'cardiac-surgery': 'cardiacSurgery',
-  'abdominal-surgery': 'abdominalSurgery'
-=======
+  'abdominal-surgery': 'abdominalSurgery',
   'incision': 'incision',
   'excision': 'excision',
   'puncture': 'puncture',
   'drain-site': 'drainSite',
   'graft-site': 'graftSite'
->>>>>>> origin/main
 };
 
 const healingTimeKeyMap: Record<string, string> = {
@@ -53,10 +49,6 @@ const categoryIcons: Record<string, string> = {
 
 export function WoundTypesScreen({ onNavigate, onSelectType }: WoundTypesScreenProps) {
   const { t } = useAppSettings();
-<<<<<<< HEAD
-=======
-  const [searchTerm, setSearchTerm] = useState('');
->>>>>>> origin/main
 
   const getWoundName = (id: string, defaultName: string) => {
     const key = idToKeyMap[id];
@@ -77,27 +69,13 @@ export function WoundTypesScreen({ onNavigate, onSelectType }: WoundTypesScreenP
   };
 
   const classifications = woundTypes
-<<<<<<< HEAD
     .filter(w => w.category === 'classification');
 
   const types = woundTypes
     .filter(w => w.category === 'type');
-=======
-    .filter(w => w.category === 'classification')
-    .filter(w =>
-      getWoundName(w.id, w.name).toLowerCase().includes(searchTerm.toLowerCase()) ||
-      getWoundDesc(w.id, w.definition).toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-  const types = woundTypes
-    .filter(w => w.category === 'type')
-    .filter(w =>
-      getWoundName(w.id, w.name).toLowerCase().includes(searchTerm.toLowerCase())
-    );
->>>>>>> origin/main
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -114,21 +92,7 @@ export function WoundTypesScreen({ onNavigate, onSelectType }: WoundTypesScreenP
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative mb-6">
-        <div className="absolute left-4 top-1/2 -translate-y-1/2">
-          <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-        </div>
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder={t('searchCases' as any) || 'Search...'}
-          className="w-full pl-12 pr-4 py-4 bg-white border border-gray-100 rounded-2xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#2F80ED] focus:border-transparent shadow-sm transition-shadow"
-        />
-      </div>
+      {/* Info Banner */}
 
       {/* Info Banner */}
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6">
@@ -180,12 +144,8 @@ export function WoundTypesScreen({ onNavigate, onSelectType }: WoundTypesScreenP
                 </div>
                 <div className="flex-1">
                   <h3 className="font-medium text-gray-800">{getWoundName(wound.id, wound.name)}</h3>
-<<<<<<< HEAD
                   <p className="text-xs text-gray-500 mt-0.5 mb-1">{wound.subtitle}</p>
-                  <p className="text-xs text-gray-500 font-medium">
-=======
-                  <p className="text-xs text-gray-500 mt-1">
->>>>>>> origin/main
+                  <p className="text-xs text-gray-500 font-medium mt-1">
                     {t('healingTimeline')}: {t(healingTimeKeyMap[wound.healingTime] as any || wound.healingTime)}
                   </p>
                 </div>

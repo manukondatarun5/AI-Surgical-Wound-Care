@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Screen } from '../types';
 import { useAnalysis } from '../context/AnalysisContext';
 import { useAppSettings } from '../context/AppSettingsContext';
+import { useAuth } from '../context/AuthContext';
 
 interface HomeScreenProps {
   onNavigate: (screen: Screen) => void;
@@ -10,6 +11,7 @@ interface HomeScreenProps {
 export function HomeScreen({ onNavigate }: HomeScreenProps) {
   const { createNewCase, setCurrentCase, refreshCases, woundCases } = useAnalysis();
   const { t } = useAppSettings();
+  const { user: currentUser } = useAuth();
   const [showCaseModal, setShowCaseModal] = useState(false);
   const [newCaseName, setNewCaseName] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState<string>('');
@@ -52,28 +54,26 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20 relative transition-colors">
+    <div className="min-h-screen-safe bg-medical-bg p-4 pb-20 relative transition-colors pt-safe">
       {/* Header */}
-      <div className="pt-8 pb-6 flex items-start justify-between">
+      <div className="pt-2 pb-4 flex items-start justify-between">
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-2xl font-semibold text-gray-800">{t('helloStayHealthy')}</h1>
-<<<<<<< HEAD
-            <div className="flex items-center gap-2 mt-1">
-              <p className="text-gray-500">{t('howCanWeHelp')}</p>
-            </div>
-=======
             <p className="text-gray-500 mt-1">{t('howCanWeHelp')}</p>
->>>>>>> origin/main
           </div>
         </div>
         <button
           onClick={() => onNavigate('profile')}
-          className="w-12 h-12 bg-gradient-to-br from-[#2F80ED] to-[#6366f1] rounded-full flex items-center justify-center shadow-lg shadow-blue-200"
+          className="w-12 h-12 bg-gradient-to-br from-[#2F80ED] to-[#6366f1] rounded-full flex items-center justify-center shadow-lg shadow-blue-200 overflow-hidden"
         >
-          <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-          </svg>
+          {currentUser?.profileImage ? (
+            <img src={currentUser.profileImage} alt="Profile" className="w-full h-full object-cover" />
+          ) : (
+            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+          )}
         </button>
       </div>
 
@@ -110,12 +110,13 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 bg-gradient-to-br from-[#2F80ED] to-[#6366f1] rounded-xl flex items-center justify-center flex-shrink-0">
               <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
             </div>
             <div className="flex-1">
-              <h3 className="font-semibold text-gray-800 text-lg">{t('frequentQuestions')}</h3>
-              <p className="text-gray-500 text-sm mt-1">{t('frequentQuestionsDesc')}</p>
+              <h3 className="font-semibold text-gray-800 text-lg">AI Assistance</h3>
+
+              <p className="text-gray-500 text-sm mt-1">Chat naturally with our medical AI assistant</p>
             </div>
             <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -146,8 +147,8 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
       </div>
 
       {/* Quick Access Section */}
-      <div className="mt-6">
-        <h2 className="text-lg font-semibold text-gray-800 mb-3">{t('learnMore')}</h2>
+      <div className="mt-4">
+        <h2 className="text-lg font-semibold text-gray-800 mb-2">{t('learnMore')}</h2>
         <div className="grid grid-cols-2 gap-3">
           <button
             onClick={() => onNavigate('wound-types')}
@@ -189,16 +190,16 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
           </button>
 
           <button
-            onClick={() => onNavigate('chat')}
+            onClick={() => onNavigate('faqs')}
             className="bg-white rounded-xl p-4 shadow-md hover:shadow-lg transition-shadow text-left"
           >
-            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-3">
-              <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mb-3">
+              <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
-            <h4 className="font-medium text-gray-800">{t('faqs')}</h4>
-            <p className="text-xs text-gray-500 mt-1">{t('faqsDesc')}</p>
+            <h4 className="font-medium text-gray-800">FAQs</h4>
+            <p className="text-xs text-gray-500 mt-1">Common questions & answers</p>
           </button>
         </div>
       </div>
@@ -281,6 +282,7 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
           </div>
         </div>
       )}
+
     </div>
   );
 }

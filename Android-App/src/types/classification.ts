@@ -54,7 +54,7 @@ export interface AIRecommendation {
 
     // Confidence and source
     confidence: number;
-    source: 'openai' | 'gemini' | 'custom';
+    source: 'local' | 'custom';
     timestamp: Date;
 }
 
@@ -86,7 +86,7 @@ export interface ClassificationConfig {
 }
 
 export interface AIAPIConfig {
-    provider: 'openai' | 'gemini' | 'custom';
+    provider: 'local' | 'custom';
     apiKey: string;
     model?: string; // e.g., 'gpt-4', 'gemini-pro'
     temperature?: number;

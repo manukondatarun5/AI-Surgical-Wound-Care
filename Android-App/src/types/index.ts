@@ -72,6 +72,7 @@ export type Screen =
   | 'login'
   | 'signup'
   | 'otp-verify'
+  | 'signup-success'
   | 'forgot-password'
   | 'home'
   | 'upload'
@@ -81,6 +82,7 @@ export type Screen =
   | 'advice'
   | 'history'
   | 'chat'
+  | 'faqs'
   | 'wound-types'
   | 'wound-detail'
   | 'visual-library'
@@ -106,7 +108,6 @@ export interface User {
 }
 
 export interface AppSettings {
-  language: 'en' | 'hi' | 'te' | 'ta';
   notifications: {
     push: boolean;
     email: boolean;

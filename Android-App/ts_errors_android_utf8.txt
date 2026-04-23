@@ -1,5 +1,0 @@
-﻿src/App.tsx(357,13): error TS2322: Type '{ onNavigate: (screen: Screen, options?: { replace?: boolean | undefined; } | undefined) => void; currentImage: string | null; previousImage: string | null; compareMode: boolean; onToggleCompare: () => void; analysis: WoundAnalysisResult | null; previousAnalysis: WoundAnalysisResult | null; comparison: ComparisonRes...' is not assignable to type 'IntrinsicAttributes & PreviewScreenProps'.
-  Property 'compareMode' does not exist on type 'IntrinsicAttributes & PreviewScreenProps'.
-src/screens/AlertBanner.tsx(47,29): error TS6133: 'onNavigate' is declared but its value is never read.
-src/screens/ProfileScreen.tsx(22,55): error TS6133: 'onResetOnboarding' is declared but its value is never read.
-src/screens/WoundProgressScreen.tsx(502,136): error TS18046: 'v' is of type 'unknown'.

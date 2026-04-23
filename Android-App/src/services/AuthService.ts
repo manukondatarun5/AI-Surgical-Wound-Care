@@ -1,4 +1,4 @@
-const API_HOST = import.meta.env.VITE_API_HOST || 'localhost:8000';
+const API_HOST = import.meta.env.VITE_API_HOST || 'http://180.235.121.253:8108';
 const BASE_URL = API_HOST.startsWith('http') ? API_HOST : `http://${API_HOST}`;
 const API_BASE_URL = `${BASE_URL}/api`;
 
@@ -63,7 +63,11 @@ class AuthService {
             if (data.success && data.session_token) {
                 this.sessionToken = data.session_token;
                 localStorage.setItem('session_token', data.session_token);
-                localStorage.setItem('user', JSON.stringify(data.user));
+                // Robust handle: backend might return {user: {...}} or flat {...}
+                const userData = data.user || data;
+                const mappedUser = this.mapUser(userData);
+                localStorage.setItem('user', JSON.stringify(mappedUser));
+                return { ...data, user: mappedUser };
             }
 
             return data;
@@ -118,10 +122,13 @@ class AuthService {
 
             const data = await response.json();
 
-            if (data.success && data.user) {
+            if (data.success) {
                 this.sessionToken = localStorage.getItem('session_token'); // Ensure local state sync
-                localStorage.setItem('user', JSON.stringify(data.user));
-                return data.user;
+                // Robust handle: backend might return {user: {...}} or flat {...}
+                const userData = data.user || data;
+                const mappedUser = this.mapUser(userData);
+                localStorage.setItem('user', JSON.stringify(mappedUser));
+                return mappedUser;
             } else if (data.success === false) {
                 // Explicitly invalid session from backend
                 this.sessionToken = null;
@@ -175,6 +182,50 @@ class AuthService {
 
     isAuthenticated(): boolean {
         return this.sessionToken !== null && localStorage.getItem('user') !== null;
+    }
+
+    async updateProfile(data: any): Promise<AuthResponse> {
+        try {
+            const response = await fetch(`${API_BASE_URL}/update_profile`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...data,
+                    session_token: this.sessionToken
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                // Robust handle: backend might return {user: {...}} or flat {...}
+                const userData = result.user || result;
+                const mappedUser = this.mapUser(userData);
+                localStorage.setItem('user', JSON.stringify(mappedUser));
+                return { ...result, user: mappedUser };
+            }
+
+            return result;
+        } catch (error) {
+            console.error('Update profile error:', error);
+            return { success: false, error: 'Network error during profile update' };
+        }
+    }
+
+    private mapUser(backendUser: any): User {
+        return {
+            id: backendUser.id,
+            name: backendUser.name,
+            email: backendUser.email,
+            email_verified: backendUser.email_verified,
+            phone: backendUser.phone,
+            dateOfBirth: backendUser.date_of_birth,
+            bloodType: backendUser.blood_type,
+            emergencyContact: backendUser.emergency_contact,
+            emergencyPhone: backendUser.emergency_phone,
+            profileImage: backendUser.profile_image,
+            createdAt: new Date(backendUser.created_at)
+        };
     }
 
     getSessionToken(): string | null {

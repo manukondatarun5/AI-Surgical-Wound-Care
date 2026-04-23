@@ -24,16 +24,19 @@ export interface WoundAnalysisResult {
     white: number;
   };
   healingStage: 'hemostasis' | 'inflammatory' | 'proliferative' | 'maturation';
+  woundType: string;
   riskLevel: 'normal' | 'warning' | 'infected' | 'critical' | 'low';
   confidence: number;
   detectedFeatures: string[];
-  woundLocation?: [number, number, number, number]; // [ymin, xmin, ymax, xmax] 0-1000
   timestamp: Date;
   backendResults?: any; // Store full backend response
   boundaryImage?: string; // Base64 original image with wound boundary contour (from segmentation)
   overlayImage?: string;  // Base64 tissue segmentation overlay image
   statusLabel: string; // User-friendly status message (e.g., "Healing Well", "Critical Attention Required")
   statusColor: string; // Color code for the status (hex or tailwind class)
+  severityLevel?: string; // Tissue-based severity tier: "Low" | "Moderate" | "High" | "Critical"
+  severityLabel?: string; // Tissue-based sub-label: "Normal Healing" | "Active Infection" | etc.
+  source?: string;       // Debug: indicates data lineage (e.g. backend_classify, default_fallback)
 }
 
 export interface ComparisonResult {
@@ -73,7 +76,7 @@ class WoundAnalysisService {
   async initialize(): Promise<void> {
     try {
       // Initialize classification service for similarity search
-      // This might fail if the model files are missing
+      // This might fail if initialization fails
       await woundClassificationService.initialize();
       console.log('Similarity search service initialized');
     } catch (e) {
@@ -88,275 +91,137 @@ class WoundAnalysisService {
       await this.initialize();
     }
 
-    return new Promise(async (resolve, _reject) => {
-      // 60-second timeout to prevent permanent "Analyzing..." state
-      const timeoutId = setTimeout(() => {
-        console.error('Wound analysis timed out after 60s. Falling back to local analysis.');
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx?.drawImage(img, 0, 0);
-          const imageDataObj = ctx?.getImageData(0, 0, canvas.width, canvas.height);
-          const localOnly = imageDataObj ? this.processImageData(imageDataObj) : this.getDefaultAnalysis();
-          resolve({
-            ...localOnly,
-            detectedFeatures: [...localOnly.detectedFeatures, 'Analysis Timeout (Using Local Data)'],
-            backendResults: { error: 'Timeout' }
-          });
-        };
-        img.onerror = () => resolve(this.getDefaultAnalysis());
-        img.src = imageData;
-      }, 60000);
+    try {
+      let similarLabelValue = 'Wound';
+      const file = this.dataURLtoFile(imageData, 'wound_scan.jpg');
 
-      try {
-        // 1. Convert Data URL to File for upload
-        const file = this.dataURLtoFile(imageData, 'wound_scan.jpg');
+      // 1. Upload + Similarity Search (Parallel)
+      console.log('[ANALYSIS] Starting Clinical Analysis (Backend Only)...');
+      const [uploadResult, similarLabel] = await Promise.all([
+        backendAPI.uploadImage(file, caseId),
+        woundClassificationService.classifyWound(imageData)
+          .then(result => (result.similarImages?.[0]?.woundType as string) || undefined)
+          .catch(() => undefined)
+      ]);
 
-        // 2. Upload + Similarity Search run IN PARALLEL
-        console.log('Uploading image and performing similarity search in parallel...', caseId ? `to case ${caseId}` : 'no case');
-        const [uploadResult, similarLabel] = await Promise.all([
-          backendAPI.uploadImage(file, caseId),
-          woundClassificationService.classifyWound(imageData)
-            .then(result => {
-              if (result.similarImages && result.similarImages.length > 0) {
-                return result.similarImages[0].woundType as string | undefined;
-              }
-              return undefined;
-            })
-            .catch(e => {
-              console.warn('Similarity search failed:', e);
-              return undefined;
-            })
-        ]);
+      if (similarLabel) similarLabelValue = similarLabel;
 
-        // 3. Classify Wound
-        let classification: any = null;
-        try {
-          classification = await backendAPI.classifyWound(uploadResult.wound_id, similarLabel);
-        } catch (e: any) {
-          console.error('Classification failed:', e);
-          if (e.message?.includes('Quota') || e.message?.includes('ResourceExhausted')) {
-            classification = { success: false, error: 'Quota Exceeded', isQuotaError: true };
-          }
-        }
-
-        // 4. Get Recommendations
-        let recommendations: any = null;
-        if (classification && classification.success) {
-          try {
-            recommendations = await backendAPI.getRecommendations(
-              classification.classification_id,
-              classification.wound_type,
-              classification.confidence
-            );
-          } catch (e) {
-            console.error('Recommendations failed:', e);
-          }
-        }
-
-        // 5. Perform local image analysis for metrics
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = async () => {
-          clearTimeout(timeoutId); // Analysis finished, clear the timeout
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx?.drawImage(img, 0, 0);
-
-          const imageDataObj = ctx?.getImageData(0, 0, canvas.width, canvas.height);
-          let localAnalysis: WoundAnalysisResult;
-
-<<<<<<< HEAD
-=======
-          // 6. Merge Backend Results with Local Analysis
->>>>>>> origin/main
-          const hasBackendData = classification && classification.success;
-          const hasRecommendationData = recommendations && recommendations.success;
-
-          if (imageDataObj) {
-            localAnalysis = this.processImageData(imageDataObj, hasBackendData ? classification.wound_location : undefined);
-          } else {
-            localAnalysis = this.getDefaultAnalysis();
-          }
-
-          const backendRedness = hasBackendData ? classification.redness_level : null;
-          const backendDischarge = hasBackendData ? classification.discharge_detected : null;
-          const backendDischargeType = hasBackendData ? classification.discharge_type : null;
-          const backendEdge = hasBackendData ? classification.edge_quality : null;
-          const backendTissue = (recommendations && (recommendations as any).tissue_composition)
-            ? (recommendations as any).tissue_composition
-            : (hasBackendData ? classification.tissue_composition : null);
-
-          if (backendTissue) {
-            console.log('[ANALYSIS] Backend Tissue Data Received:', backendTissue);
-          } else {
-            console.log('[ANALYSIS] No backend tissue data, using local analysis only');
-          }
-
-          const finalRedness = (backendRedness !== null && backendRedness !== undefined) ? backendRedness : localAnalysis.rednessLevel;
-          const finalDischarge = (backendDischarge !== null && backendDischarge !== undefined) ? backendDischarge : localAnalysis.dischargeDetected;
-          const finalDischargeType = (backendDischargeType && backendDischargeType !== 'none') ? backendDischargeType : localAnalysis.dischargeType;
-          const finalEdge = (backendEdge !== null && backendEdge !== undefined) ? backendEdge : localAnalysis.edgeQuality;
-
-<<<<<<< HEAD
-
-          const finalTissue = this.blendTissueComposition(backendTissue, localAnalysis.tissueColor);
-
-=======
-          // Blending Logic: Use AI results as the authoritative source
-          // Weight: 100% Backend if Gemini used, 90% Backend if TFLite fallback used
-          const backendSource = (hasBackendData && classification.source) ? classification.source : 'local';
-          const finalTissue = this.blendTissueComposition(backendTissue, localAnalysis.tissueColor, backendSource);
-
-          // Backend Risk Level & Severity Mapping (must happen BEFORE score calculation)
->>>>>>> origin/main
-          let finalRiskLevel = localAnalysis.riskLevel;
-          if (hasRecommendationData && recommendations.risk_level) {
-            const rLevel = recommendations.risk_level.toUpperCase();
-            if (rLevel.includes('CRITICAL') || rLevel.includes('VERY HIGH')) finalRiskLevel = 'critical';
-            else if (rLevel.includes('HIGH') || rLevel.includes('INFECTED')) finalRiskLevel = 'infected';
-            else if (rLevel.includes('MODERATE')) finalRiskLevel = 'warning';
-            else if (rLevel.includes('MONITOR CLOSELY')) finalRiskLevel = 'warning';
-            else finalRiskLevel = 'normal';
-
-            // Special case: if it's the specific open wound status, we keep it for generateStatusInfo
-            if (recommendations.risk_level === 'Monitor closely (wounds are open)') {
-              (finalRiskLevel as any) = recommendations.risk_level;
-            }
-          } else if (hasBackendData) {
-            finalRiskLevel = this.mapBackendToRiskLevel(classification.wound_type || 'Unknown');
-          }
-
-<<<<<<< HEAD
-          // Granulation logic requested by user: granulation > 45 and (black + yellow < 10)
-          const totalGranulation = (finalTissue.red || 0) + (finalTissue.pink || 0);
-
-          if (totalGranulation > 45) {
-            console.log('[ANALYSIS] High granulation detected (>45%). Setting severity to Monitor Closely.');
-            (finalRiskLevel as any) = 'Monitor closely (wounds are open)';
-          }
-
-          const backendConfidence = hasBackendData ? (classification.confidence || 80) : localAnalysis.confidence;
-          const healingScore = this.calculateHealingScore(finalRedness, 0, finalEdge, finalTissue, finalDischargeType, backendConfidence, finalRiskLevel, previousScore, symptoms);
-
-          let finalHealth = healingScore;
-          if (hasRecommendationData && recommendations.severity_score !== undefined) {
-            const rawHealth = 100 - Math.round((recommendations.severity_score / 300) * 100);
-            let cappedRaw = Math.max(0, Math.min(100, rawHealth));
-            if (finalRiskLevel === 'critical') cappedRaw = Math.min(cappedRaw, 30);
-            else if (finalRiskLevel === 'infected') cappedRaw = Math.min(cappedRaw, 49);
-            else if (finalRiskLevel === 'warning' || String(finalRiskLevel).includes('Monitor closely')) cappedRaw = Math.min(cappedRaw, 64);
-=======
-          // Calculate healing score — pass riskLevel so hard caps are applied inside
-          const backendConfidence = hasBackendData ? (classification.confidence || 80) : localAnalysis.confidence;
-          const healingScore = this.calculateHealingScore(finalRedness, 0, finalEdge, finalTissue, finalDischargeType, backendConfidence, finalRiskLevel);
-
-          // Use recommendation severity to adjust health if available, otherwise use unified score
-          let finalHealth = healingScore;
-          if (hasRecommendationData && recommendations.severity_score !== undefined) {
-            // Map severity_score (0–300 scale) to health (0–100):
-            // severity 0 = perfect health (100), severity 300 = critical (0).
-            const rawHealth = 100 - Math.round((recommendations.severity_score / 300) * 100);
-            // Apply same risk caps to severity-based score too
-            let cappedRaw = Math.max(0, Math.min(100, rawHealth));
-            if (finalRiskLevel === 'critical') cappedRaw = Math.min(cappedRaw, 30);
-            else if (finalRiskLevel === 'infected') cappedRaw = Math.min(cappedRaw, 49);
-            else if (finalRiskLevel === 'warning') cappedRaw = Math.min(cappedRaw, 64);
->>>>>>> origin/main
-            finalHealth = cappedRaw;
-          }
-
-          const combinedResult: WoundAnalysisResult = {
-            ...localAnalysis,
-            rednessLevel: finalRedness,
-            dischargeDetected: finalDischarge,
-            dischargeType: finalDischargeType,
-            edgeQuality: finalEdge,
-            tissueColor: finalTissue,
-            healingScore: finalHealth,
-            riskLevel: finalRiskLevel,
-            healingStage: this.mapBackendToHealingStage(hasBackendData ? classification.wound_type : 'Unknown'),
-            confidence: hasBackendData ? classification.confidence || localAnalysis.confidence : localAnalysis.confidence,
-            overallHealth: finalHealth,
-            detectedFeatures: [
-              ...localAnalysis.detectedFeatures,
-              ...(hasBackendData ? [`AI Detection: ${classification.wound_type}`] : (classification?.isQuotaError ? ['⚠️ Daily AI analysis limit reached. Using local analysis only.'] : ['Local Analysis Only'])),
-              ...(hasRecommendationData ? [`Risk: ${recommendations.risk_level}`] : [])
-            ],
-            woundLocation: hasBackendData ? classification.wound_location : undefined,
-            boundaryImage: hasBackendData ? classification.boundary_image : undefined,
-            overlayImage: hasBackendData ? classification.overlay_image : undefined,
-            backendResults: {
-              upload: uploadResult,
-              classification: classification,
-              recommendation: recommendations ? {
-                summary: recommendations.recommendation.summary,
-                cleaning_instructions: recommendations.recommendation.cleaningInstructions,
-                dressing_recommendations: recommendations.recommendation.dressingRecommendations,
-                warning_signs: recommendations.recommendation.warningsSigns,
-                when_to_seek_help: recommendations.recommendation.whenToSeekHelp,
-              } : null
-            },
-            ...this.generateStatusInfo(finalHealth, finalRiskLevel)
-          };
-
-          // Override local area with precise backend area if available
-          const backendArea = hasBackendData ?
-            (classification.wound_area_pixels || classification.analysis?.wound_area_pixels || classification.analysis?.lab_metrics?.wound_area_pixels) : null;
-
-          if (backendArea) {
-            combinedResult.woundSize = {
-              ...localAnalysis.woundSize,
-              area: backendArea
-            };
-          }
-
-          if (uploadResult && uploadResult.success) {
-            try {
-              await backendAPI.saveAnalysis(uploadResult.wound_id, combinedResult);
-            } catch (e) {
-              console.warn('Failed to save analysis:', e);
-            }
-          }
-
-          resolve(combinedResult);
-        };
-        img.onerror = () => {
-          clearTimeout(timeoutId);
-          resolve(this.getDefaultAnalysis());
-        };
-        img.src = imageData;
-
-      } catch (error) {
-        clearTimeout(timeoutId);
-        console.error('Analysis pipeline failed:', error);
-
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx?.drawImage(img, 0, 0);
-          const imageDataObj = ctx?.getImageData(0, 0, canvas.width, canvas.height);
-          const localOnly = imageDataObj ? this.processImageData(imageDataObj) : this.getDefaultAnalysis();
-          resolve({
-            ...localOnly,
-            detectedFeatures: [...localOnly.detectedFeatures, 'Backend error (Using Local Analysis)'],
-            backendResults: { error: String(error) }
-          });
-        };
-        img.onerror = () => resolve(this.getDefaultAnalysis());
-        img.src = imageData;
+      if (!uploadResult.success) {
+        throw new Error(uploadResult.error || 'Upload failed');
       }
-    });
+
+      // 2. Classify Wound (Standardized logic_exports)
+      const classification = await backendAPI.classifyWound(uploadResult.wound_id, similarLabelValue, symptoms);
+      if (!classification.success) {
+        throw new Error(classification.error || 'Classification failed');
+      }
+
+      // 3. Get Recommendations & Symptoms Integration
+      const recommendations = await backendAPI.getRecommendations(
+        classification.classification_id,
+        classification.wound_type,
+        classification.confidence,
+        symptoms
+      );
+
+      // 4. Extract Final Metrics (Authoritative Backend Source)
+      // Prioritize classification (direct CV) data over recommendation fallbacks
+      const hasRecommendationData = recommendations && recommendations.success;
+      const finalTissue = classification.tissue_composition || (hasRecommendationData ? recommendations.tissue_composition : null) || this.getDefaultAnalysis().tissueColor;
+      const finalRedness = classification.redness_level ?? 30;
+      const finalDischarge = classification.discharge_detected ?? false;
+      const finalDischargeType = classification.discharge_type || 'none';
+      const finalEdge = classification.edge_quality ?? 70;
+      const finalConfidence = classification.confidence || 80;
+      let healingScore = classification.severity_score ?? recommendations.severity_score ?? 50;
+
+      // Apply stability dampener if previous score exists
+      if (previousScore !== undefined && previousScore > 0) {
+        const delta = healingScore - previousScore;
+        if (Math.abs(delta) > 15) {
+          // Only allow a maximum 15-point shift per scan to maintain stability
+          // unless the new score is reaching the >95 "Healed" threshold.
+          if (healingScore < 90 || previousScore < 80) {
+            healingScore = Math.round(previousScore + (delta > 0 ? 15 : -15));
+            console.log(`[ANALYSIS] Dampened jump from ${previousScore} to ${healingScore} (was ${recommendations.severity_score ?? classification.severity_score ?? 50})`);
+          }
+        }
+      }
+
+      // Risk Level Mapping
+      let finalRiskLevel: any = this.mapBackendToRiskLevel(classification.wound_type);
+      if (hasRecommendationData && recommendations.risk_level) {
+        const rLevel = recommendations.risk_level.toUpperCase();
+        if (rLevel.includes('CRITICAL') || rLevel.includes('VERY HIGH')) finalRiskLevel = 'critical';
+        else if (rLevel.includes('HIGH') || rLevel.includes('INFECTED')) finalRiskLevel = 'infected';
+        else if (rLevel.includes('MODERATE')) finalRiskLevel = 'warning';
+        else if (rLevel.includes('MONITOR CLOSELY')) finalRiskLevel = 'warning';
+
+        if (recommendations.risk_level === 'Monitor closely (wounds are open)') {
+          finalRiskLevel = 'Monitor closely (wounds are open)';
+        }
+      }
+
+      // 5. Build Final Result
+      const combinedResult: WoundAnalysisResult = {
+        ...(this.getDefaultAnalysis()),
+        overallHealth: healingScore,
+        healingScore: healingScore,
+        rednessLevel: finalRedness,
+        dischargeDetected: finalDischarge,
+        dischargeType: finalDischargeType,
+        edgeQuality: finalEdge,
+        tissueColor: finalTissue,
+        riskLevel: finalRiskLevel as any,
+        healingStage: this.mapBackendToHealingStage(classification.wound_type),
+        woundType: classification.wound_type,
+        confidence: finalConfidence,
+        detectedFeatures: [
+          ...(classification.detectedFeatures || []),
+          `Clinical: ${classification.wound_type}`,
+          ...(hasRecommendationData ? [`Status: ${recommendations.risk_level}`] : [])
+        ],
+        // woundLocation removed per ROI removal task
+        boundaryImage: classification.boundary_image,
+        overlayImage: classification.overlay_image,
+        timestamp: new Date(),
+        source: classification.source || 'clinical_analysis',
+        // Tissue-derived severity fields (from backend classify endpoint)
+        severityLevel: classification.severity_level,   // e.g. "High", "Moderate", "Low", "Critical"
+        severityLabel: classification.severity_label,   // e.g. "Active Infection", "Normal Healing"
+        backendResults: {
+          upload: uploadResult,
+          classification: classification,
+          recommendation: recommendations
+        },
+        ...this.generateStatusInfo(healingScore, finalRiskLevel)
+      };
+
+      // Map wound area
+      const backendArea = classification.wound_area_pixels || classification.analysis?.wound_area_pixels;
+      if (backendArea) {
+        combinedResult.woundSize.area = backendArea;
+      }
+
+      // Auto-save removed to prevent persistence leak. 
+      // Analysis is now saved only upon explicit user confirmation.
+
+      return combinedResult;
+
+    } catch (error: any) {
+      console.error('[ANALYSIS] Clinical Analysis Failed:', error);
+
+      // Propagate strict rejection errors so UI can handle them instead of showing defaults
+      if (error.message && (error.message.includes("No active wound detected") || error.message.includes("non-wound image"))) {
+        throw error;
+      }
+
+      return {
+        ...this.getDefaultAnalysis(),
+        detectedFeatures: [`Analysis Error: ${error.message || 'Server Unavailable'}`],
+        backendResults: { error: String(error) }
+      };
+    }
   }
 
   private dataURLtoFile(dataurl: string, filename: string): File {
@@ -387,150 +252,7 @@ class WoundAnalysisService {
     return 'inflammatory'; // Default
   }
 
-  private processImageData(imageData: ImageData, boundingBox?: [number, number, number, number]): WoundAnalysisResult {
-    const pixels = imageData.data;
-    const width = imageData.width;
-    const height = imageData.height;
-    const totalPixels = width * height;
-
-    // Convert normalized [ymin, xmin, ymax, xmax] (0-1000) to pixel coordinates
-    let bMinX = 0, bMaxX = width, bMinY = 0, bMaxY = height;
-    if (boundingBox && Array.isArray(boundingBox) && boundingBox.length === 4) {
-      bMinY = Math.floor((boundingBox[0] / 1000) * height);
-      bMinX = Math.floor((boundingBox[1] / 1000) * width);
-      bMaxY = Math.ceil((boundingBox[2] / 1000) * height);
-      bMaxX = Math.ceil((boundingBox[3] / 1000) * width);
-
-      // Add a small 5% padding to ensure we don't cut off wound edges
-      const padW = Math.floor((bMaxX - bMinX) * 0.05);
-      const padH = Math.floor((bMaxY - bMinY) * 0.05);
-      bMinX = Math.max(0, bMinX - padW);
-      bMaxX = Math.min(width, bMaxX + padW);
-      bMinY = Math.max(0, bMinY - padH);
-      bMaxY = Math.min(height, bMaxY + padH);
-    }
-
-    // Color analysis
-    let redPixels = 0;
-    let pinkPixels = 0;
-    let yellowPixels = 0;
-    let blackPixels = 0;
-    let whitePixels = 0;
-    let woundPixels = 0;
-    let totalRedness = 0;
-    let totalSwelling = 0;
-
-    // Wound boundary detection
-    let minX = width, maxX = 0, minY = height, maxY = 0;
-    const woundMap: boolean[][] = Array(height).fill(null).map(() => Array(width).fill(false));
-
-    for (let i = 0; i < pixels.length; i += 4) {
-      const r = pixels[i];
-      const g = pixels[i + 1];
-      const b = pixels[i + 2];
-
-      const x = (i / 4) % width;
-      const y = Math.floor((i / 4) / width);
-
-      // Skip pixels outside the bounding box (Background Removal)
-      if (x < bMinX || x > bMaxX || y < bMinY || y > bMaxY) continue;
-
-      // Detect wound area (looking for skin tones and wound colors)
-      const isWoundArea = this.isWoundPixel(r, g, b);
-
-      if (isWoundArea) {
-        woundPixels++;
-        woundMap[y][x] = true;
-
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y);
-        maxY = Math.max(maxY, y);
-
-        // Classify tissue color - refine thresholds
-        const color = this.classifyPixelColor(r, g, b);
-        if (color === 'red') {
-          redPixels++;
-          totalRedness += (r - g) / 255;
-        } else if (color === 'pink') {
-          pinkPixels++;
-        } else if (color === 'yellow') {
-          yellowPixels++;
-        } else if (color === 'black') {
-          blackPixels++;
-        } else if (color === 'white') {
-          whitePixels++;
-        }
-
-        // Detect swelling indicators (brightness and color patterns)
-        if (this.isSwellingIndicator(r, g, b)) {
-          totalSwelling++;
-        }
-      }
-    }
-
-    // Calculate wound size
-    const woundWidth = maxX - minX;
-    const woundHeight = maxY - minY;
-    const woundArea = woundPixels;
-    const perimeter = this.calculatePerimeter(woundMap, minX, maxX, minY, maxY);
-
-    // Calculate tissue percentages
-    const tissueTotal = redPixels + pinkPixels + yellowPixels + blackPixels + whitePixels || 1;
-    const tissueColor = {
-      red: Math.round((redPixels / tissueTotal) * 100),
-      pink: Math.round((pinkPixels / tissueTotal) * 100),
-      yellow: Math.round((yellowPixels / tissueTotal) * 100),
-      black: Math.round((blackPixels / tissueTotal) * 100),
-      white: Math.round((whitePixels / tissueTotal) * 100),
-    };
-
-    // Calculate metrics
-    const rednessLevel = Math.min(100, Math.round((totalRedness / (woundPixels || 1)) * 200));
-    const swellingLevel = Math.min(100, Math.round((totalSwelling / (woundPixels || 1)) * 150));
-    const edgeQuality = this.calculateEdgeQuality(woundMap, minX, maxX, minY, maxY);
-
-    // Detect discharge
-    const { dischargeDetected, dischargeType } = this.detectDischarge(tissueColor, yellowPixels, woundPixels);
-
-    // Determine healing stage
-    const healingStage = this.determineHealingStage(tissueColor, rednessLevel, edgeQuality);
-
-    // Determine risk level
-    const riskLevel = this.determineRiskLevel(rednessLevel, swellingLevel, dischargeType, tissueColor);
-
-    // Calculate confidence based on image quality
-    const confidence = this.calculateConfidence(woundPixels, totalPixels, edgeQuality);
-
-    // Calculate overall health score — pass riskLevel so hard caps are enforced
-    const overallHealth = this.calculateHealingScore(rednessLevel, swellingLevel, edgeQuality, tissueColor, dischargeType, confidence, riskLevel);
-
-    // Detect features
-    const detectedFeatures = this.detectFeatures(tissueColor, rednessLevel, swellingLevel, dischargeType, edgeQuality);
-
-    return {
-      overallHealth,
-      rednessLevel,
-      swellingLevel,
-      dischargeDetected,
-      dischargeType,
-      woundSize: {
-        width: woundWidth,
-        height: woundHeight,
-        area: woundArea,
-        perimeter,
-      },
-      edgeQuality,
-      tissueColor,
-      healingStage,
-      riskLevel,
-      confidence,
-      detectedFeatures,
-      healingScore: overallHealth, // Reuse already-calculated, cap-enforced score
-      timestamp: new Date(),
-      ...this.generateStatusInfo(overallHealth, riskLevel)
-    };
-  }
+  // Logic standardized to backend only. Local pixel analysis removed.
 
   /**
    * Clinical Healing Progress Score (0–100)
@@ -563,13 +285,9 @@ class WoundAnalysisService {
     tissueColor?: { pink?: number; black?: number; yellow?: number; red?: number; white?: number },
     dischargeType: string = 'none',
     confidence: number = 80,
-<<<<<<< HEAD
     riskLevel?: string,           // NEW: risk level for hard caps
     previousScore?: number,        // NEW: stability dampener
     symptoms?: PatientAnswers      // NEW: patient-reported symptoms
-=======
-    riskLevel?: string            // NEW: risk level for hard caps
->>>>>>> origin/main
   ): number {
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -585,7 +303,6 @@ class WoundAnalysisService {
       const black = tissueColor.black || 0;
       const total = pink + red + yellow + white + black;
       if (total > 0) {
-<<<<<<< HEAD
         // Tissue weightings per ANALYSIS_LOGIC.txt:
         //   Pink   = +1.0  (epithelialisation — best sign)
         //   Red    = +0.6  (granulation — good)
@@ -595,17 +312,6 @@ class WoundAnalysisService {
         const raw = (pink * 1.0 + red * 0.6 + yellow * (-1.2) + white * (-0.8) + black * (-3.0));
         // raw is in range ~[-300, 100]; map to [0, 100]
         f1 = clamp(((raw + 200) / 300) * 100, 0, 100);
-=======
-        // Tissue weightings — penalties are now twice as severe as before:
-        //   Pink   = +1.0  (epithelialisation — best sign)
-        //   Red    = +0.6  (granulation — good)
-        //   Yellow = -1.2  (slough — bad, was -0.6)
-        //   White  = -0.8  (fibrin/slough — bad, was -0.4)
-        //   Black  = -3.0  (necrosis — very bad, was -1.5)
-        const raw = (pink * 1.0 + red * 0.6 + yellow * (-1.2) + white * (-0.8) + black * (-3.0));
-        // raw is in range ~[-300, 100]; map to [0, 100]
-        f1 = clamp(50 + raw * 0.5, 0, 100);
->>>>>>> origin/main
       }
     }
 
@@ -616,13 +322,15 @@ class WoundAnalysisService {
     // ── F3: Discharge Status (0–100) ────────────────────────────────────────
     // Harsher penalties: yellow/green are serious infection indicators
     const dischargeScores: Record<string, number> = {
+      'dry': 100,
       'none': 100,
-      'clear': 70,  // was 78
-      'bloody': 45,  // was 52
-      'yellow': 20,  // was 28
-      'green': 5,  // was 8
+      'no': 100,
+      'clear': 70,
+      'bloody': 45,
+      'yellow': 20,
+      'green': 5,
     };
-    const f3 = dischargeScores[dischargeType] ?? 50; // unknown defaults to neutral 50, not 78
+    const f3 = dischargeScores[dischargeType.toLowerCase()] ?? 50;
 
     // ── F4: Redness (0–100, inverted) ───────────────────────────────────────
     // Stronger penalty: redness 0 = great (100), redness 100 = very bad (0)
@@ -633,14 +341,14 @@ class WoundAnalysisService {
     // Confidence ≥ 60 → no penalty; below 60 → slight downward correction
     const confidencePenalty = confidence < 60 ? (60 - confidence) * 0.3 : 0;
 
-<<<<<<< HEAD
     // ── Symptom-based Penalties ─────────────────────────────────────────────
     let symptomPenaltyValue = 0;
     if (symptoms) {
-      if (symptoms.fever) symptomPenaltyValue += 30; // Critical: Huge penalty
-      if (symptoms.rednessSpread) symptomPenaltyValue += 20; // High Risk: Serious penalty
-      if (symptoms.painLevel === 'severe') symptomPenaltyValue += 15;
-      if (symptoms.painLevel === 'mild') symptomPenaltyValue += 5;
+      if (symptoms.fever) symptomPenaltyValue += 30;
+      if (symptoms.rednessSpread) symptomPenaltyValue += 20;
+      const pLevel = String(symptoms.painLevel || 'none').toLowerCase();
+      if (pLevel === 'severe' || pLevel === 'escalated') symptomPenaltyValue += 15;
+      if (pLevel === 'mild' || pLevel === 'moderate') symptomPenaltyValue += 5;
     }
 
     // ── Weighted Sum (F1–F4 only; confidence removed from additive weights) ──
@@ -662,266 +370,16 @@ class WoundAnalysisService {
         }
       }
     }
-
-=======
-    // ── Weighted Sum (F1–F4 only; confidence removed from additive weights) ──
-    // Weights redistributed: F1=40%, F2=20%, F3=20%, F4=20%
-    const rawScore = (f1 * 0.40) + (f2 * 0.20) + (f3 * 0.20) + (f4 * 0.20) - confidencePenalty;
-    let score = Math.round(clamp(rawScore, 0, 100));
-
->>>>>>> origin/main
     // ── Hard caps based on clinical risk level ───────────────────────────────
     // Risk level overrides must cap the *number* too, not just the label
     if (riskLevel === 'critical') score = Math.min(score, 30);
     else if (riskLevel === 'infected') score = Math.min(score, 49);
-<<<<<<< HEAD
     else if (riskLevel === 'warning' || String(riskLevel).includes('Monitor closely')) score = Math.min(score, 64);
-=======
-    else if (riskLevel === 'warning') score = Math.min(score, 64);
->>>>>>> origin/main
 
     return score;
   }
 
-  private isWoundPixel(r: number, g: number, b: number): boolean {
-    // Detect wound bed colors (strictly excluding healthy dry skin)
-<<<<<<< HEAD
-    // Red/Inflamed: Lowered R threshold to 100 to catch darker inflamed tissue
-    // Every pixel is scanned using RGB values per ANALYSIS_LOGIC.txt
-    const isRed = (r > 150 && g < 100 && b < 100 && (r - g) > 50);
-    const saturation = r - Math.max(g, b);
-    const isPink = (r > 200 && g > 130 && b > 130 && saturation > 15);
-    const isYellow = (r > 185 && g > 155 && b < 120 && Math.abs(r - g) < 50);
-    const isBlack = (r < 60 && g < 60 && b < 60);
-    const isWhite = (r > 220 && g > 220 && b > 200 && Math.abs(r - g) < 30);
-
-    return isRed || isPink || isYellow || isBlack || isWhite;
-=======
-    const isWoundColor = (r > 120 && g < 100 && b < 100 && (r - g) > 40) || // Deep Red (granulation)
-      (r > 200 && g > 130 && b > 130 && (r - g) > 15) || // Vibrant Pink (epithelial)
-      (r > 160 && g > 150 && b < 120 && Math.abs(r - g) < 40) || // Yellow (slough/infection)
-      (r < 50 && g < 50 && b < 50) || // Black (necrosis)
-      (r > 220 && g > 220 && b > 210 && Math.abs(r - g) < 15); // White/Silver (fibrin/slough)
-
-    // IMPORTANT: Healthy skin should NOT be counted as a 'wound pixel'.
-    // This prevents healthy skin from diluting the tissue percentages.
-    return isWoundColor;
->>>>>>> origin/main
-  }
-
-  private classifyPixelColor(r: number, g: number, b: number): 'red' | 'pink' | 'yellow' | 'black' | 'white' | 'none' {
-    if (this.isRedTissue(r, g, b)) return 'red';
-    if (this.isPinkTissue(r, g, b)) return 'pink';
-    if (this.isYellowTissue(r, g, b)) return 'yellow';
-    if (this.isBlackTissue(r, g, b)) return 'black';
-    if (this.isWhiteTissue(r, g, b)) return 'white';
-    return 'none';
-  }
-
-  private isRedTissue(r: number, g: number, b: number): boolean {
-    // Catch-all for granulation and inflammation: significantly more red than others
-    return r > 100 && (r - Math.max(g, b)) > 35;
-  }
-
-  private isPinkTissue(r: number, g: number, b: number): boolean {
-<<<<<<< HEAD
-    const saturation = r - Math.max(g, b);
-    const isVibrantPink = r > 180 && g > 120 && b > 120 && saturation > 15;
-    const isPalePink = r > 160 && g > 140 && b > 140 && r > g && r > b;
-    const isSkinTan = r > 120 && g > 100 && b > 80 && (r - g < 25);
-=======
-    // Healing tissue is a "Wet Pink" - higher saturation than dry skin.
-    // Skin tones usually have (R - G) < 40 and G/B are closer to R.
-    const saturation = r - Math.max(g, b);
-    const isVibrantPink = r > 200 && g > 130 && b > 130 && saturation > 15;
-    const isPalePink = r > 180 && g > 150 && b > 150 && r > g && r > b;
-
-    // Distinguish from tan/brown skin
-    const isSkinTan = r > 100 && g > 80 && b > 60 && (r - g < 30);
-
->>>>>>> origin/main
-    return (isVibrantPink || isPalePink) && !isSkinTan;
-  }
-
-  private isYellowTissue(r: number, g: number, b: number): boolean {
-    return r > 165 && g > 155 && b < 130 && Math.abs(r - g) < 40;
-  }
-
-  private isBlackTissue(r: number, g: number, b: number): boolean {
-    // True necrosis is very dark and achromatic. 
-    // Sutures often have a blue/purple tint or aren't quite this dark.
-    return r < 40 && g < 40 && b < 40 && Math.abs(r - g) < 8 && Math.abs(g - b) < 8;
-  }
-
-  private isWhiteTissue(r: number, g: number, b: number): boolean {
-    return r > 210 && g > 210 && b > 200 && Math.abs(r - g) < 25;
-  }
-
-  private isSwellingIndicator(r: number, g: number, b: number): boolean {
-    // Swelling often shows as shiny, lighter areas with specific color patterns
-    return (r > 200 && g > 150 && b > 150) && (r - b < 60);
-  }
-
-  private calculatePerimeter(woundMap: boolean[][], minX: number, maxX: number, minY: number, maxY: number): number {
-    let perimeter = 0;
-    for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        if (woundMap[y]?.[x]) {
-          // Check 4-connectivity
-          if (!woundMap[y - 1]?.[x]) perimeter++;
-          if (!woundMap[y + 1]?.[x]) perimeter++;
-          if (!woundMap[y]?.[x - 1]) perimeter++;
-          if (!woundMap[y]?.[x + 1]) perimeter++;
-        }
-      }
-    }
-    return perimeter;
-  }
-
-  private calculateEdgeQuality(woundMap: boolean[][], minX: number, maxX: number, minY: number, maxY: number): number {
-    // Check how smooth and well-defined the edges are
-    let smoothEdges = 0;
-    let totalEdges = 0;
-
-    for (let y = minY; y <= maxY; y++) {
-      for (let x = minX; x <= maxX; x++) {
-        if (woundMap[y]?.[x]) {
-          const neighbors = [
-            woundMap[y - 1]?.[x],
-            woundMap[y + 1]?.[x],
-            woundMap[y]?.[x - 1],
-            woundMap[y]?.[x + 1],
-          ].filter(Boolean).length;
-
-          if (neighbors < 4) {
-            totalEdges++;
-            if (neighbors >= 2) smoothEdges++;
-          }
-        }
-      }
-    }
-
-    return totalEdges > 0 ? Math.round((smoothEdges / totalEdges) * 100) : 50;
-  }
-
-  private detectDischarge(
-    tissueColor: { yellow: number; white: number },
-    yellowPixels: number,
-    woundPixels: number
-  ): { dischargeDetected: boolean; dischargeType: 'none' | 'clear' | 'yellow' | 'green' | 'bloody' } {
-    const yellowRatio = woundPixels > 0 ? yellowPixels / woundPixels : 0;
-
-    if (yellowRatio > 0.3 || tissueColor.yellow > 30) {
-      return { dischargeDetected: true, dischargeType: 'yellow' };
-    } else if (tissueColor.white > 40) {
-      return { dischargeDetected: true, dischargeType: 'clear' };
-    } else if (tissueColor.yellow > 15 && tissueColor.white > 20) {
-      return { dischargeDetected: true, dischargeType: 'green' };
-    } else if (yellowRatio > 0.1) {
-      return { dischargeDetected: true, dischargeType: 'clear' };
-    }
-
-    return { dischargeDetected: false, dischargeType: 'none' };
-  }
-
-  // Determine healing stage
-  private determineHealingStage(
-    tissueColor: { red: number; pink: number; yellow: number; black: number; white: number },
-    rednessLevel: number,
-    edgeQuality: number
-  ): 'hemostasis' | 'inflammatory' | 'proliferative' | 'maturation' {
-    // If necrotic tissue is present ( > 5%), it's effectively stuck in inflammatory/stalled phase
-    if (tissueColor.black > 5 || tissueColor.yellow > 20) {
-      return 'inflammatory';
-    }
-
-    // Maturation: Well-healed, mostly pink/white scar tissue
-    if (tissueColor.pink > 70 && rednessLevel < 20 && edgeQuality > 85) {
-      return 'maturation';
-    }
-
-    // Proliferative: Active granulation, red tissue present, good edges
-    if ((tissueColor.red > 20 || tissueColor.pink > 30) && edgeQuality > 60) {
-      return 'proliferative';
-    }
-
-    // Inflammatory: High redness, some swelling
-    if (rednessLevel > 40 || tissueColor.red > 30) {
-      return 'inflammatory';
-    }
-
-    return 'inflammatory'; // Default to inflammatory if unsure
-  }
-
-  private determineRiskLevel(
-    rednessLevel: number,
-    swellingLevel: number,
-    dischargeType: string,
-    tissueColor: { black: number; yellow: number }
-  ): 'normal' | 'warning' | 'infected' | 'critical' {
-    // Critical: Necrotic tissue (EVEN SMALL AMOUNTS), severe infection signs
-    if (rednessLevel > 45 && (tissueColor.black + tissueColor.yellow) < 10) {
-      return 'warning'; // Maps to yellow, but specialized label will be used
-    }
-
-    if (tissueColor.black > 5 || (dischargeType === 'green' && rednessLevel > 60) || (dischargeType === 'yellow' && rednessLevel > 80)) {
-      return 'critical';
-    }
-
-    // Infected: Yellow/green discharge or significant slough
-    if ((dischargeType === 'yellow' || dischargeType === 'green') || tissueColor.yellow > 40) {
-      return 'infected';
-    }
-
-    // Warning: Elevated redness or swelling, or some slough
-    if (rednessLevel > 50 || swellingLevel > 50 || tissueColor.yellow > 20) {
-      return 'warning';
-    }
-
-    return 'normal';
-  }
-
-  // Removed calculateOverallHealth in favor of unified calculateHealingScore
-
-
-  private detectFeatures(
-    tissueColor: { red: number; pink: number; yellow: number; black: number; white: number },
-    rednessLevel: number,
-    swellingLevel: number,
-    dischargeType: string,
-    edgeQuality: number
-  ): string[] {
-    const features: string[] = [];
-
-    if (rednessLevel > 60) features.push('Elevated redness detected');
-    if (rednessLevel > 80) features.push('Spreading erythema');
-    if (swellingLevel > 50) features.push('Swelling present');
-    if (tissueColor.yellow > 20) features.push('Slough tissue detected');
-    if (tissueColor.black > 10) features.push('Necrotic tissue detected');
-    if (tissueColor.pink > 50) features.push('Healthy granulation tissue');
-    if (tissueColor.red > 40) features.push('Active healing tissue');
-    if (dischargeType === 'yellow') features.push('Purulent discharge');
-    if (dischargeType === 'green') features.push('Infection indicators');
-    if (dischargeType === 'clear') features.push('Serous drainage');
-    if (edgeQuality > 70) features.push('Well-approximated wound edges');
-    if (edgeQuality < 40) features.push('Wound edge separation');
-
-    return features;
-  }
-
-  private calculateConfidence(woundPixels: number, totalPixels: number, edgeQuality: number): number {
-    const woundRatio = woundPixels / totalPixels;
-    let confidence = 70;
-
-    // Better confidence with clear wound visibility
-    if (woundRatio > 0.1 && woundRatio < 0.6) confidence += 15;
-    if (edgeQuality > 50) confidence += 10;
-
-    // Add some variance for realism
-    confidence += Math.random() * 5;
-
-    return Math.min(95, Math.round(confidence));
-  }
+  // Replaced by logic_exports backend analysis
 
   private getDefaultAnalysis(): WoundAnalysisResult {
     return {
@@ -932,8 +390,9 @@ class WoundAnalysisService {
       dischargeType: 'none',
       woundSize: { width: 50, height: 30, area: 1200, perimeter: 160 },
       edgeQuality: 65,
-      tissueColor: { red: 25, pink: 45, yellow: 10, black: 5, white: 15 },
+      tissueColor: { red: 1, pink: 99, yellow: 0, black: 0, white: 0 },
       healingStage: 'proliferative',
+      woundType: 'Surgical Wound',
       riskLevel: 'normal',
       confidence: 82,
       detectedFeatures: ['Healthy granulation tissue', 'Normal healing progress'],
@@ -957,15 +416,11 @@ class WoundAnalysisService {
    * Risk-level overrides take priority when the AI explicitly detects
    * infection or critical signs, regardless of numeric score.
    */
-  public generateStatusInfo(score: number, riskLevel: string): { statusLabel: string; statusColor: string } {
+  public generateStatusInfo(score: number, riskLevel: string): { statusLabel: string; statusColor: string; source?: string } {
     // Hard overrides from clinical risk level (label always matches risk)
-<<<<<<< HEAD
     if (riskLevel === 'Monitor closely (wounds are open)') {
       return { statusLabel: 'Monitor closely (wounds are open)', statusColor: '#F2C94C' };
     }
-
-=======
->>>>>>> origin/main
     if (riskLevel === 'critical') {
       return { statusLabel: 'Critical Urgent', statusColor: '#EB5757' };
     }
@@ -987,16 +442,6 @@ class WoundAnalysisService {
       return { statusLabel: 'Low Risk', statusColor: '#27AE60' };
     }
 
-<<<<<<< HEAD
-    // Score-based bands
-    if (score >= 80) return { statusLabel: 'Low Risk', statusColor: '#27AE60' };
-    if (score >= 65) return { statusLabel: 'Low Risk', statusColor: '#219653' };
-    if (score >= 50) return { statusLabel: 'Delayed Healing', statusColor: '#2F80ED' };
-    if (score >= 35) return { statusLabel: 'Monitor Closely', statusColor: '#F2C94C' };
-    if (score >= 20) return { statusLabel: 'Infected / High Risk', statusColor: '#F2994A' };
-
-    return { statusLabel: 'Critical Urgent', statusColor: '#EB5757' };
-=======
     // Score-based bands — updated to match exact spec thresholds
     if (score >= 85) return { statusLabel: 'Healing Excellently', statusColor: '#27AE60' };
     if (score >= 70) return { statusLabel: 'Healing Well', statusColor: '#219653' };
@@ -1005,7 +450,6 @@ class WoundAnalysisService {
     if (score >= 25) return { statusLabel: 'Stalled / Concern', statusColor: '#F2994A' };
 
     return { statusLabel: 'At Risk / Critical', statusColor: '#EB5757' };
->>>>>>> origin/main
   }
 
   compareWounds(current: WoundAnalysisResult, previous: WoundAnalysisResult, daysBetween: number): ComparisonResult {
@@ -1350,7 +794,9 @@ class WoundAnalysisService {
         pain_level: answers.painLevel,
         fever: answers.fever,
         discharge_type: answers.discharge,
-        redness_spread: answers.rednessSpread
+        redness_spread: answers.rednessSpread,
+        days_since_surgery: answers.daysSinceSurgery,
+        dressing_changed: answers.dressingChanged
       };
 
       console.log("Fetching personalized recommendations with symptoms:", symptoms);
@@ -1566,87 +1012,7 @@ class WoundAnalysisService {
    *   - 90% Backend if TFLite fallback used (clinically better than raw pixels)
    *   - Avoids "Pink" bias by distributing rounding errors proportionally
    */
-<<<<<<< HEAD
-  private blendTissueComposition(backend: any | null, local: any): any {
-    if (!backend) return local;
-
-    // Priority: Backend High-Precision CV results should NOT be diluted by local pixel loops
-    // Since we now use a local but high-precision CV backend, we favor it 100% if present.
-    const backendWeight = 1.0;
-    const localWeight = 0.0;
-
-    const blend = (bVal: any, lVal: number) => {
-      const val = parseFloat(String(bVal || 0));
-      return (val * backendWeight) + (lVal * localWeight);
-    };
-
-    // Robust mapping for backend keys (handles 'granulation' vs 'red' etc.)
-    const getVal = (primary: string, secondary: string) => {
-      return backend[primary] !== undefined ? backend[primary] : (backend[secondary] !== undefined ? backend[secondary] : 0);
-    };
-
-    const blended = {
-      red: blend(getVal('red', 'granulation'), local.red || 0),
-      pink: blend(getVal('pink', 'epithelial'), local.pink || 0),
-      yellow: blend(getVal('yellow', 'slough'), local.yellow || 0),
-      black: blend(getVal('black', 'necrotic'), local.black || 0),
-      white: blend(getVal('white', 'fibrin'), local.white || 0),
-=======
-  private blendTissueComposition(backend: any | null, local: any, source: string = 'local'): any {
-    if (!backend) return local;
-
-    // Determine weights based on source reliability
-    // Gemini (tflite+gemini) is highly reliable for tissue = 100% weight
-    // TFLite fallback = 10% weight (we favor the REAL physical scan 90% in this case)
-    const backendWeight = source === 'tflite+gemini' ? 1.0 : 0.1;
-    const localWeight = 1.0 - backendWeight;
-
-    const blend = (bVal: number, lVal: number) => {
-      return (bVal * backendWeight) + (lVal * localWeight);
-    };
-
-    const blended = {
-      red: blend(backend.red || 0, local.red || 0),
-      pink: blend(backend.pink || 0, local.pink || 0),
-      yellow: blend(backend.yellow || 0, local.yellow || 0),
-      black: blend(backend.black || 0, local.black || 0),
-      white: blend(backend.white || 0, local.white || 0),
->>>>>>> origin/main
-    };
-
-    // Normalize to 100%
-    const total = blended.red + blended.pink + blended.yellow + blended.black + blended.white;
-    if (total > 0 && total !== 100) {
-      const factor = 100 / total;
-      blended.red *= factor;
-      blended.pink *= factor;
-      blended.yellow *= factor;
-      blended.black *= factor;
-      blended.white *= factor;
-    }
-
-    // Final rounding to integers
-    const rounded = {
-      red: Math.round(blended.red),
-      pink: Math.round(blended.pink),
-      yellow: Math.round(blended.yellow),
-      black: Math.round(blended.black),
-      white: Math.round(blended.white),
-    };
-
-    // Fix rounding errors by adjusting the largest category instead of always 'pink'
-    const newTotal = rounded.red + rounded.pink + rounded.yellow + rounded.black + rounded.white;
-    if (newTotal !== 100) {
-      const diff = 100 - newTotal;
-      // Find key with max value to absorb rounding error
-      const maxKey = (Object.keys(rounded) as Array<keyof typeof rounded>).reduce((a, b) => rounded[a] > rounded[b] ? a : b);
-      rounded[maxKey] += diff;
-    }
-
-    return rounded;
-  }
-<<<<<<< HEAD
-
+  // Logic standardized to backend only. Blending removed.
   /**
    * Repairs legacy analysis data that might have incorrect scores (the 100% bug)
    * or "Unavailable" AI recommendations.
@@ -1730,8 +1096,6 @@ class WoundAnalysisService {
 
     return analysis;
   }
-=======
->>>>>>> origin/main
 }
 
 export const woundAnalysisService = new WoundAnalysisService();

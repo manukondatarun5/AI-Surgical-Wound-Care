@@ -13,7 +13,7 @@ def get_history(request):
     limit = int(request.query_params.get('limit', 50))
     offset = int(request.query_params.get('offset', 0))
 
-    qs = Wound.objects.filter(user_id=user_id)
+    qs = Wound.objects.filter(user_id=user_id, is_confirmed=True)
     if case_id:
         qs = qs.filter(case_id=int(case_id))
 
@@ -83,16 +83,47 @@ def get_history(request):
         elif not img_path.startswith('uploads/') and not img_path.startswith('http'):
             img_path = 'uploads/' + img_path
 
-        # Build absolute URL if not already one
-        if not img_path.startswith('http'):
-            full_url = request.build_absolute_uri('/' + img_path.lstrip('/'))
-        else:
-            full_url = img_path
+
+        # Compute metrics on the fly if missing from analysis (legacy records)
+        analysis = wound.analysis or {}
+        
+        healing_score = analysis.get('healingScore')
+        if healing_score is None:
+            # Fallback for historical data
+            healing_score = analysis.get('healing_details', {}).get('healingScore', 
+                            analysis.get('overallHealth', 
+                            wound.confidence or 70))
+        
+        risk_level = (analysis.get('riskLevel') or 
+                      analysis.get('risk_level') or 
+                      analysis.get('severityLevel'))
+        
+        if not risk_level:
+            # Calculate from score
+            if healing_score < 35: risk_level = "critical"
+            elif healing_score < 55: risk_level = "infected"
+            elif healing_score < 75: risk_level = "warning"
+            else: risk_level = "normal"
+
+        # Legacy severity logic (preserved for compatibility)
+        severity_level = analysis.get('severityLevel')
+        severity_label = analysis.get('severityLabel')
+        
+        if (not severity_level or not severity_label) and wound.status == 'analyzed':
+            from .classify import compute_severity_from_tissue
+            t_type, s_level, _ = compute_severity_from_tissue(
+                wound.tissue_composition or {}, 
+                discharge_type=wound.discharge_type or 'none',
+                redness_level=wound.redness_level or 30.0
+            )
+            severity_level = severity_level or s_level
+            severity_label = severity_label or t_type
 
         wounds_data.append({
             "wound_id": wound.id,
             "case_id": wound.case_id,
-            "image_path": full_url,  # ← Return absolute URL
+            "image_path": img_path,  # Return relative path for frontend localization
+
             "original_filename": wound.original_filename,
             "upload_date": wound.upload_date.isoformat(),
             "status": wound.status,
@@ -102,15 +133,20 @@ def get_history(request):
             "discharge_type": wound.discharge_type,
             "edge_quality": wound.edge_quality,
             "tissue_composition": wound.tissue_composition,
+            "severity_level": severity_level,
+            "severity_label": severity_label,
+            "healing_score": healing_score,
+            "risk_level": risk_level,
             "classification": {
-                "classification_id": clf.id,
-                "wound_type": clf.wound_type,
-                "confidence": clf.confidence,
-                "probabilities": clf.all_probabilities,
-            } if clf else (
-                {"wound_type": wound.classification, "confidence": wound.confidence}
-                if wound.classification else None
-            ),
+                "classification_id": clf.id if clf else None,
+                "wound_type": clf.wound_type if clf else (wound.classification or "Wound"),
+                "confidence": clf.confidence if clf else (wound.confidence or 0),
+                "probabilities": clf.all_probabilities if clf else None,
+                "severity_level": severity_level,
+                "severity_label": severity_label,
+                "healing_score": healing_score,
+                "risk_level": risk_level,
+            } if (clf or wound.classification) else None,
             "recommendation": recommendation,
         })
 
@@ -146,12 +182,15 @@ def create_case(request):
 def get_cases(request):
     """Get all cases for a user."""
     user_id = int(request.query_params.get('user_id', 1))
-    cases = Case.objects.filter(user_id=user_id).order_by('-created_at')
+    from django.db.models import Count, Q
+    cases = Case.objects.filter(user_id=user_id).annotate(
+        confirmed_count=Count('wounds', filter=Q(wounds__is_confirmed=True))
+    ).filter(confirmed_count__gt=0).order_by('-created_at')
 
     cases_data = []
     for case in cases:
-        wound_count = Wound.objects.filter(case=case).count()
-        latest_wound = Wound.objects.filter(case=case).order_by('-upload_date').first()
+        wound_count = Wound.objects.filter(case=case, is_confirmed=True).count()
+        latest_wound = Wound.objects.filter(case=case, is_confirmed=True).order_by('-upload_date').first()
         latest_score = 0
         latest_risk = 'normal'
         latest_image = None
@@ -165,16 +204,37 @@ def get_cases(request):
             elif not img.startswith('uploads/') and not img.startswith('http'):
                 img = 'uploads/' + img
             
-            # Build absolute URL if not already one
-            if not img.startswith('http'):
-                latest_image = request.build_absolute_uri('/' + img.lstrip('/'))
-            else:
-                latest_image = img
+            # Return relative path for frontend localization
+            latest_image = img
+
             
             # Extract latest score and risk from saved analysis
             if latest_wound.analysis:
-                latest_score = latest_wound.analysis.get('healingScore', latest_wound.analysis.get('overallHealth', 70))
-                latest_risk = latest_wound.analysis.get('riskLevel', 'normal')
+                latest_score = latest_wound.analysis.get('healingScore')
+                if latest_score is None:
+                    # Fallback to nested healing_details or overallHealth
+                    latest_score = latest_wound.analysis.get('healing_details', {}).get('healingScore', 
+                                   latest_wound.analysis.get('overallHealth', 
+                                   latest_wound.confidence or 70))
+                
+                # Try all common risk keys
+                latest_risk = (latest_wound.analysis.get('riskLevel') or 
+                               latest_wound.analysis.get('risk_level') or 
+                               latest_wound.analysis.get('severityLevel'))
+                
+                # If still missing, calculate on-the-fly from score (Standard Thresholds)
+                if not latest_risk:
+                    if latest_score < 35: latest_risk = "critical"
+                    elif latest_score < 55: latest_risk = "infected"
+                    elif latest_score < 75: latest_risk = "warning"
+                    else: latest_risk = "normal"
+            else:
+                # Absolute fallback if no analysis JSON exists
+                latest_score = latest_wound.confidence or 70
+                if latest_score < 35: latest_risk = "critical"
+                elif latest_score < 55: latest_risk = "infected"
+                elif latest_score < 75: latest_risk = "warning"
+                else: latest_risk = "normal"
             
             latest_tissue = latest_wound.tissue_composition or (latest_wound.analysis.get('tissue_composition') if latest_wound.analysis else None)
 

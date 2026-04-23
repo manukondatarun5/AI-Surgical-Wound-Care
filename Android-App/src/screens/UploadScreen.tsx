@@ -27,7 +27,6 @@ export function UploadScreen({ onNavigate, onImageUpload, uploadedImage }: Uploa
   const [previewAnalysis, setPreviewAnalysis] = useState<{
     detectedFeatures: string[];
     confidence: number;
-    woundLocation?: [number, number, number, number];
   } | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
@@ -66,10 +65,17 @@ export function UploadScreen({ onNavigate, onImageUpload, uploadedImage }: Uploa
               setPreviewAnalysis({
                 detectedFeatures: analysis.detectedFeatures.slice(0, 3),
                 confidence: analysis.confidence,
-                woundLocation: analysis.woundLocation,
               });
-            } catch (error) {
+            } catch (error: any) {
               console.error('Preview analysis failed:', error);
+              if (error.message && (error.message.includes("No active wound detected") || error.message.includes("non-wound image"))) {
+                setValidationResult({
+                  isValid: false,
+                  isBlur: false,
+                  hasWound: false,
+                  message: error.message
+                });
+              }
             }
           }
           // If healed, we don't run analysis - validation message will inform user
@@ -111,7 +117,7 @@ export function UploadScreen({ onNavigate, onImageUpload, uploadedImage }: Uploa
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen-safe bg-medical-bg p-4 pb-24 pt-safe">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -196,17 +202,7 @@ export function UploadScreen({ onNavigate, onImageUpload, uploadedImage }: Uploa
               alt="Wound preview"
               className="w-full h-64 object-cover rounded-xl"
             />
-            {previewAnalysis?.woundLocation && (
-              <div
-                className="absolute border-2 border-green-500 bg-green-500/10 rounded-lg shadow-[0_0_15px_rgba(34,197,94,0.5)]"
-                style={{
-                  top: `${previewAnalysis.woundLocation[0] / 10}%`,
-                  left: `${previewAnalysis.woundLocation[1] / 10}%`,
-                  width: `${(previewAnalysis.woundLocation[3] - previewAnalysis.woundLocation[1]) / 10}%`,
-                  height: `${(previewAnalysis.woundLocation[2] - previewAnalysis.woundLocation[0]) / 10}%`,
-                }}
-              />
-            )}
+
             <button
               onClick={handleClearImage}
               className="absolute top-2 right-2 w-8 h-8 bg-white/90 rounded-full flex items-center justify-center shadow-md"
@@ -295,10 +291,8 @@ export function UploadScreen({ onNavigate, onImageUpload, uploadedImage }: Uploa
               <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4 rounded-b-xl">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-white text-sm font-medium">✓ {t('validatedAnalyzed')}</span>
-                  <span className="bg-green-500 text-white text-xs px-2 py-1 rounded-full">
-                    {t('confidenceLevel', { confidence: previewAnalysis.confidence })}
-                  </span>
                 </div>
+
                 <div className="flex flex-wrap gap-1">
                   {previewAnalysis.detectedFeatures.map((feature, idx) => (
                     <span key={idx} className="bg-white/20 text-white text-xs px-2 py-1 rounded-full">

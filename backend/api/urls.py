@@ -1,5 +1,5 @@
 from django.urls import path
-from api.views import auth, upload, classify, recommend, history, comparison, validate, analyze
+from api.views import auth, upload, classify, recommend, history, comparison, validate, analyze, chat, confirm
 
 urlpatterns = [
     # ─── Auth ────────────────────────────────────────────────────────────────
@@ -12,7 +12,9 @@ urlpatterns = [
     path('forgot-password',   auth.forgot_password),
     path('verify-reset-otp',  auth.verify_reset_otp),
     path('reset-password',    auth.reset_password),
+    path('update-password',   auth.reset_password), # fallback or similar
     path('update-profile',    auth.update_profile),
+    path('update_profile',    auth.update_profile),
 
     # ─── Upload ───────────────────────────────────────────────────────────────
     path('upload',            upload.upload_image),
@@ -31,6 +33,7 @@ urlpatterns = [
     path('create_case',       history.create_case),
     path('cases',             history.get_cases),
     path('wounds/<int:wound_id>', history.delete_wound),
+    path('wounds/<int:wound_id>/confirm', confirm.confirm_wound),
     path('cases/<int:case_id>',   history.delete_case),
 
     # ─── Comparison ───────────────────────────────────────────────────────────
@@ -40,4 +43,7 @@ urlpatterns = [
 
     # ─── Validate ─────────────────────────────────────────────────────────────
     path('validate',          validate.validate_image),
+
+    # ─── AI Chat ──────────────────────────────────────────────────────────────
+    path('chat/ollama',       chat.ollama_chat),
 ]

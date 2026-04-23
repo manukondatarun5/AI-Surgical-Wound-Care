@@ -1,7 +1,14 @@
+.bin
 .env
 venv/
 venv_new/
 __pycache__/
 uploads/
+clip/
 *.txt
 *.db
+# api/models/clip/ is no longer excluded entirely to allow tracking configs
+# api/models/clip/ is no longer excluded entirely to allow tracking configs
+api/models/**/*.bin
+api/models/**/*.pt
+

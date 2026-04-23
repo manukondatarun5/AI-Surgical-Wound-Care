@@ -119,21 +119,11 @@ export function VisualLibraryScreen({ onNavigate }: VisualLibraryScreenProps) {
   const [selectedType, setSelectedType] = useState<WoundCategory | null>(null);
   const [compareMode, setCompareMode] = useState(false);
   const [compareTypeIds, setCompareTypeIds] = useState<[WoundType, WoundType]>(['normal', 'infected']);
-<<<<<<< HEAD
-
   const filteredWoundTypes = WOUND_TYPES;
-=======
-  const [searchTerm, setSearchTerm] = useState('');
-
-  const filteredWoundTypes = WOUND_TYPES.filter(type =>
-    t(type.titleKey as any).toLowerCase().includes(searchTerm.toLowerCase()) ||
-    t(type.descriptionKey as any).toLowerCase().includes(searchTerm.toLowerCase())
-  );
->>>>>>> origin/main
 
   if (selectedType) {
     return (
-      <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+      <div className="min-h-screen bg-medical-bg p-4 pb-20">
         <div className="flex items-center gap-4 pt-4 pb-6">
           <button
             onClick={() => setSelectedType(null)}
@@ -215,7 +205,7 @@ export function VisualLibraryScreen({ onNavigate }: VisualLibraryScreenProps) {
 
   if (compareMode) {
     return (
-      <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+      <div className="min-h-screen bg-medical-bg p-4 pb-20">
         <div className="flex items-center gap-4 pt-4 pb-6">
           <button
             onClick={() => setCompareMode(false)}
@@ -270,7 +260,7 @@ export function VisualLibraryScreen({ onNavigate }: VisualLibraryScreenProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -285,21 +275,6 @@ export function VisualLibraryScreen({ onNavigate }: VisualLibraryScreenProps) {
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative mb-6">
-        <div className="absolute left-4 top-1/2 -translate-y-1/2">
-          <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-        </div>
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder={t('searchCases' as any) || 'Search...'}
-          className="w-full pl-12 pr-4 py-4 bg-white border border-gray-100 rounded-2xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#2F80ED] focus:border-transparent shadow-sm transition-shadow"
-        />
-      </div>
 
       {/* Instruction text */}
       <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 mb-6">

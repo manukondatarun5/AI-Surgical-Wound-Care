@@ -55,7 +55,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
   const slide = slides[currentSlide];
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] flex flex-col">
+    <div className="min-h-screen bg-medical-bg flex flex-col">
       {/* Skip Button */}
       <div className="flex justify-end p-4">
         <button
@@ -119,12 +119,9 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
             </button>
           </p>
         )}
-<<<<<<< HEAD
 
         {/* SIMATS Branding */}
-        <p className="text-center text-xs text-gray-400 mt-6">Powered by SIMATS Engineering</p>
-=======
->>>>>>> origin/main
+        <p className="text-center text-xs text-black mt-6"><strong>Powered by SIMATS Engineering</strong></p>
       </div>
     </div>
   );

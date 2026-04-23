@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Screen } from '../types';
 import { useAppSettings } from '../context/AppSettingsContext';
 
-const API_HOST = import.meta.env.VITE_API_HOST || 'http://localhost:8000';
+const API_HOST = import.meta.env.VITE_API_HOST || 'http://180.235.121.253:8108';
 const BASE_URL = API_HOST.startsWith('http') ? API_HOST : `https://${API_HOST}`;
 
 interface ForgotPasswordScreenProps {
@@ -154,7 +154,7 @@ export function ForgotPasswordScreen({ onNavigate }: ForgotPasswordScreenProps) 
 
   if (isSuccess) {
     return (
-      <div className="min-h-screen bg-[#F9FBFF] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-medical-bg flex flex-col items-center justify-center p-6">
         <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mb-6">
           <svg className="w-12 h-12 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -175,7 +175,7 @@ export function ForgotPasswordScreen({ onNavigate }: ForgotPasswordScreenProps) 
   }
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] flex flex-col">
+    <div className="min-h-screen bg-medical-bg flex flex-col">
       {/* Header */}
       <div className="p-4 flex items-center gap-4">
         <button

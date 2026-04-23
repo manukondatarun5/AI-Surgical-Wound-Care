@@ -52,7 +52,7 @@ export function NotificationSettingsScreen({ onNavigate }: NotificationSettingsS
     ];
 
     return (
-        <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+        <div className="min-h-screen bg-medical-bg p-4 pb-20">
             {/* Header */}
             <div className="flex items-center gap-4 pt-4 pb-6">
                 <button

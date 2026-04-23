@@ -11,7 +11,7 @@ const tipIcons = ['🧼', '🩹', '🖐️', '🥩', '💧', '🚭', '😴', '�
 export function DailyTipsScreen({ onNavigate }: DailyTipsScreenProps) {
   const { t } = useAppSettings();
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -161,6 +161,10 @@ export function DailyTipsScreen({ onNavigate }: DailyTipsScreenProps) {
             {t('safetyNote')}
           </p>
         </div>
+      </div>
+      {/* SIMATS Branding */}
+      <div className="mt-8 pb-4 text-center">
+        <p className="text-xs text-black"><strong>Powered by SIMATS Engineering</strong></p>
       </div>
     </div>
   );

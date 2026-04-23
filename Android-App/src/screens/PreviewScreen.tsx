@@ -5,25 +5,15 @@ import { WoundAnalysisResult } from '../services/WoundAnalysisService';
 interface PreviewScreenProps {
   onNavigate: (screen: Screen) => void;
   currentImage: string | null;
-  previousImage: string | null;
-  compareMode: boolean;
-  onToggleCompare: () => void;
   analysis?: WoundAnalysisResult | null;
-  previousAnalysis?: WoundAnalysisResult | null;
-  comparison?: any;
 }
 
 export function PreviewScreen({
   onNavigate,
   currentImage,
-  previousImage,
-  compareMode,
-  onToggleCompare,
   analysis,
-  previousAnalysis,
-  comparison,
 }: PreviewScreenProps) {
-  const [viewMode, setViewMode] = useState<'original' | 'boundary' | 'tissue'>('original');
+  const [viewMode, setViewMode] = useState<'original' | 'localization' | 'tissue'>('original');
 
 
   const getRednessStatus = () => {
@@ -75,7 +65,7 @@ export function PreviewScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -94,147 +84,66 @@ export function PreviewScreen({
 
       {/* Image Display */}
       <div className="bg-white rounded-2xl p-4 shadow-md mb-4">
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-sm font-medium text-gray-500">
-            {compareMode ? 'Progress Comparison' : 'Current Image Analysis'}
+        <div className="flex items-center justify-between mb-4">
+          <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">
+            View Mode
           </p>
-          <button
-            onClick={onToggleCompare}
-            className="text-xs font-semibold text-[#2F80ED] border border-[#2F80ED] px-2 py-1 rounded-lg hover:bg-blue-50"
-          >
-            {compareMode ? 'Show Current Only' : 'Compare with Previous'}
-          </button>
+          <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200">
+            <button
+              onClick={() => setViewMode('original')}
+              className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
+                viewMode === 'original' 
+                  ? 'bg-white text-[#2F80ED] shadow-sm' 
+                  : 'text-gray-400'
+              }`}
+            >
+              Original
+            </button>
+            <button
+              onClick={() => setViewMode('localization')}
+              className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
+                viewMode === 'localization' 
+                  ? 'bg-white text-[#2F80ED] shadow-sm' 
+                  : 'text-gray-400'
+              }`}
+            >
+              Location
+            </button>
+            <button
+              onClick={() => setViewMode('tissue')}
+              className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
+                viewMode === 'tissue' 
+                  ? 'bg-white text-[#2F80ED] shadow-sm' 
+                  : 'text-gray-400'
+              }`}
+            >
+              Tissue
+            </button>
+          </div>
         </div>
 
-        <div className={`grid ${compareMode ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
-          <div className="aspect-video bg-gray-100 rounded-xl overflow-hidden relative">
+        <div className="grid grid-cols-1 gap-3">
+          <div className="aspect-video bg-gray-100 rounded-xl overflow-hidden relative border border-gray-100">
             {currentImage ? (
-              <>
-                <img
-                  src={viewMode === 'boundary' && analysis?.boundaryImage ? analysis.boundaryImage : 
-                       viewMode === 'tissue' && analysis?.overlayImage ? analysis.overlayImage : 
-                       currentImage}
-                  alt="Current wound"
-                  className="w-full h-full object-cover transition-all duration-300"
-                />
-                {analysis?.woundLocation && viewMode === 'original' && (
-                  <div
-                    className="absolute border-2 border-blue-500 bg-blue-500/10 rounded-lg shadow-[0_0_15px_rgba(59,130,246,0.5)] flex items-start justify-start"
-                    style={{
-                      top: `${analysis.woundLocation[0] / 10}%`,
-                      left: `${analysis.woundLocation[1] / 10}%`,
-                      width: `${(analysis.woundLocation[3] - analysis.woundLocation[1]) / 10}%`,
-                      height: `${(analysis.woundLocation[2] - analysis.woundLocation[0]) / 10}%`,
-                    }}
-                  >
-                    <div className="bg-blue-500 text-white text-[10px] px-1.5 py-0.5 rounded-br-lg font-bold uppercase tracking-wider">
-                      Wound Area
-                    </div>
-                  </div>
-                )}
-              </>
+              <img
+                src={
+                  viewMode === 'original'
+                    ? (currentImage || '')
+                    : viewMode === 'localization'
+                      ? (analysis?.boundaryImage || currentImage || '')
+                      : (analysis?.overlayImage || currentImage || '')
+                }
+                alt="Wound view"
+                className="w-full h-full object-cover transition-all duration-300"
+              />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-gray-400">
                 No image uploaded
               </div>
             )}
           </div>
-
-          {!compareMode && (
-            <div className="flex justify-center mt-6">
-              <div className="bg-gray-100/80 p-1 rounded-full flex gap-1 shadow-inner">
-                <button
-                  onClick={() => setViewMode('original')}
-                  className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                    viewMode === 'original'
-                      ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <svg className="w-3.5 h-3.5 text-indigo-500" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 9c-1.654 0-3 1.346-3 3s1.346 3 3 3 3-1.346 3-3-1.346-3-3-3zm0 4c-.551 0-1-.449-1-1s.449-1 1-1 1 .449 1 1-.449 1-1 1z"/>
-                    <path d="M20 5h-2.586l-2.707-2.707A.996.996 0 0 0 14 2h-4a.996.996 0 0 0-.707.293L6.586 5H4c-1.103 0-2 .897-2 2v11c0 1.103.897 2 2 2h16c1.103 0 2-.897 2-2V7c0-1.103-.897-2-2-2zM12 17c-2.757 0-5-2.243-5-5s2.243-5 5-5 5 2.243 5 5-2.243 5-5 5z"/>
-                  </svg>
-                  Photo
-                </button>
-                <button
-                  onClick={() => setViewMode('boundary')}
-                  className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                    viewMode === 'boundary'
-                      ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <div className="w-2.5 h-2.5 bg-red-500 rounded-full" />
-                  Bndry
-                </button>
-                <button
-                  onClick={() => setViewMode('tissue')}
-                  className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                    viewMode === 'tissue'
-                      ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <svg className="w-3.5 h-3.5 text-blue-500" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M19.167 12.67c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm0-2.67c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm-2.67 2.67c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm0-2.67c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm2.67 5.34c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm-5.34-5.34c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm2.67 2.67c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zm0 2.67c0 .06-.04.12-.1.12h-1.34c-.06 0-.1-.06-.1-.12v-1.34c0-.06.04-.12.1-.12h1.34c.06 0 .1.06.1.12v1.34zM19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z"/>
-                  </svg>
-                  Tissue
-                </button>
-              </div>
-            </div>
-          )}
-
-          {compareMode && (
-            <div className="aspect-video bg-gray-100 rounded-xl overflow-hidden relative">
-              {previousImage ? (
-                <>
-                  <img
-                    src={previousImage}
-                    alt="Previous wound"
-                    className="w-full h-full object-cover opacity-80"
-                  />
-                  {previousAnalysis?.woundLocation && (
-                    <div
-                      className="absolute border-2 border-gray-500 bg-gray-500/10 rounded-lg flex items-start justify-start"
-                      style={{
-                        top: `${previousAnalysis.woundLocation[0] / 10}%`,
-                        left: `${previousAnalysis.woundLocation[1] / 10}%`,
-                        width: `${(previousAnalysis.woundLocation[3] - previousAnalysis.woundLocation[1]) / 10}%`,
-                        height: `${(previousAnalysis.woundLocation[2] - previousAnalysis.woundLocation[0]) / 10}%`,
-                      }}
-                    >
-                      <div className="bg-gray-500 text-white text-[10px] px-1.5 py-0.5 rounded-br-lg font-bold uppercase tracking-wider">
-                        Previous
-                      </div>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-gray-400 text-xs text-center p-2">
-                  No previous image for comparison
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
-        {compareMode && comparison && (
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <div className="bg-blue-50 p-2 rounded-lg border border-blue-100">
-              <p className="text-[10px] text-blue-600 font-bold uppercase">Improvement</p>
-              <p className={`text-lg font-bold ${comparison.improvement >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {comparison.improvement > 0 ? '+' : ''}{comparison.improvement}%
-              </p>
-            </div>
-            <div className="bg-blue-50 p-2 rounded-lg border border-blue-100">
-              <p className="text-[10px] text-blue-600 font-bold uppercase">Trend</p>
-              <p className="text-lg font-bold text-blue-800 capitalize">
-                {comparison.overallTrend}
-              </p>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Difference Highlights */}
@@ -380,12 +289,7 @@ export function PreviewScreen({
         </div>
       </div>
 
-      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-4">
-        <div className="flex items-center justify-between">
-          <span className="text-blue-800 font-medium">AI confidence:</span>
-          <span className="text-blue-800 font-bold">{analysis?.confidence || 87}%</span>
-        </div>
-      </div>
+
 
       {/* AI Recommendations */}
       {analysis?.backendResults?.recommendation && (

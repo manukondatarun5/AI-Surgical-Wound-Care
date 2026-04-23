@@ -46,7 +46,7 @@ export const reportGenerator = {
           <div class="case-header">
             <h1>${t('woundCareProgress' as any) || 'Wound Care Progress'}</h1>
             <div class="case-title">${currentCase.name}</div>
-            <div class="case-meta">Case ID: ${currentCase.id} • Started: ${new Date(currentCase.createdAt).toLocaleDateString()}</div>
+            <div class="case-meta">Started: ${new Date(currentCase.createdAt).toLocaleDateString()}</div>
           </div>
  
           <div class="summary-box">

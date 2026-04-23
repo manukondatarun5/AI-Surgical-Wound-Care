@@ -9,9 +9,9 @@ interface CareAdviceScreenProps {
   recommendations?: CareRecommendation[];
 }
 
-export function CareAdviceScreen({ 
-  onNavigate, 
-  patientAnswers, 
+export function CareAdviceScreen({
+  onNavigate,
+  patientAnswers,
   onSaveToHistory,
   analysis,
   recommendations = []
@@ -21,11 +21,11 @@ export function CareAdviceScreen({
     if (analysis) {
       return analysis.riskLevel;
     }
-    
-    const hasInfectionSigns = patientAnswers?.discharge === 'yellow' || 
-                              patientAnswers?.discharge === 'green' || 
-                              patientAnswers?.fever || 
-                              patientAnswers?.rednessSpread;
+
+    const hasInfectionSigns = patientAnswers?.discharge === 'yellow' ||
+      patientAnswers?.discharge === 'green' ||
+      patientAnswers?.fever ||
+      patientAnswers?.rednessSpread;
     return hasInfectionSigns ? 'warning' : 'normal';
   };
 
@@ -164,7 +164,7 @@ export function CareAdviceScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen-safe bg-medical-bg p-4 pb-24 pt-safe">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -222,17 +222,15 @@ export function CareAdviceScreen({
               </div>
               <div className="flex justify-between py-2 border-b border-gray-100">
                 <span className="text-gray-600">Overall Health Score</span>
-                <span className={`font-medium ${
-                  analysis.overallHealth > 70 ? 'text-green-600' :
-                  analysis.overallHealth > 50 ? 'text-yellow-600' : 'text-red-600'
-                }`}>{analysis.overallHealth}%</span>
+                <span className={`font-medium ${analysis.overallHealth > 70 ? 'text-green-600' :
+                    analysis.overallHealth > 50 ? 'text-yellow-600' : 'text-red-600'
+                  }`}>{analysis.overallHealth}%</span>
               </div>
               <div className="flex justify-between py-2 border-b border-gray-100">
                 <span className="text-gray-600">Redness Level</span>
-                <span className={`font-medium ${
-                  analysis.rednessLevel > 60 ? 'text-red-600' :
-                  analysis.rednessLevel > 40 ? 'text-yellow-600' : 'text-green-600'
-                }`}>{analysis.rednessLevel}%</span>
+                <span className={`font-medium ${analysis.rednessLevel > 60 ? 'text-red-600' :
+                    analysis.rednessLevel > 40 ? 'text-yellow-600' : 'text-green-600'
+                  }`}>{analysis.rednessLevel}%</span>
               </div>
             </>
           )}
@@ -244,17 +242,13 @@ export function CareAdviceScreen({
           </div>
           <div className="flex justify-between py-2 border-b border-gray-100">
             <span className="text-gray-600">Discharge</span>
-            <span className={`font-medium ${
-              patientAnswers?.discharge === 'yellow' || patientAnswers?.discharge === 'green' 
+            <span className={`font-medium ${patientAnswers?.discharge === 'yellow' || patientAnswers?.discharge === 'green'
                 ? 'text-red-600' : ''
-            }`}>
+              }`}>
               {analysis?.dischargeDetected ? `${analysis.dischargeType} (AI detected)` : (patientAnswers?.discharge || 'None')}
             </span>
           </div>
-          <div className="flex justify-between py-2">
-            <span className="text-gray-600">AI Confidence</span>
-            <span className="font-medium text-[#2F80ED]">{analysis?.confidence || 87}%</span>
-          </div>
+
         </div>
       </div>
 
@@ -265,12 +259,11 @@ export function CareAdviceScreen({
           {recommendations.map((rec, index) => (
             <div key={index} className="bg-white rounded-2xl p-4 shadow-md">
               <div className="flex items-start gap-3 mb-3">
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                  rec.priority === 'urgent' ? 'bg-red-100 text-red-600' :
-                  rec.priority === 'high' ? 'bg-orange-100 text-orange-600' :
-                  rec.priority === 'medium' ? 'bg-blue-100 text-blue-600' :
-                  'bg-gray-100 text-gray-600'
-                }`}>
+                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${rec.priority === 'urgent' ? 'bg-red-100 text-red-600' :
+                    rec.priority === 'high' ? 'bg-orange-100 text-orange-600' :
+                      rec.priority === 'medium' ? 'bg-blue-100 text-blue-600' :
+                        'bg-gray-100 text-gray-600'
+                  }`}>
                   {getCategoryIcon(rec.category)}
                 </div>
                 <div className="flex-1">
@@ -283,13 +276,13 @@ export function CareAdviceScreen({
                   <p className="text-sm text-gray-600 mt-1">{rec.description}</p>
                 </div>
               </div>
-              
+
               {rec.frequency && (
                 <div className="mb-3 p-2 bg-blue-50 rounded-lg">
                   <span className="text-xs text-blue-700 font-medium">Frequency: {rec.frequency}</span>
                 </div>
               )}
-              
+
               <div className="space-y-1">
                 {rec.steps.slice(0, 5).map((step, stepIdx) => (
                   <div key={stepIdx} className="flex items-start gap-2">
@@ -315,7 +308,7 @@ export function CareAdviceScreen({
         /* Default Care Guidelines if no recommendations generated */
         <div className="bg-white rounded-2xl p-4 shadow-md mb-4">
           <h3 className="font-semibold text-gray-800 mb-3">Care Guidelines</h3>
-          
+
           {/* Cleaning Method */}
           <div className="mb-4">
             <div className="flex items-center gap-2 mb-2">
@@ -388,17 +381,16 @@ export function CareAdviceScreen({
           <h3 className="font-semibold text-gray-800 mb-3">AI Detected Features</h3>
           <div className="flex flex-wrap gap-2">
             {analysis.detectedFeatures.map((feature, idx) => (
-              <span 
-                key={idx} 
-                className={`text-xs px-3 py-1.5 rounded-full ${
-                  feature.toLowerCase().includes('healthy') || feature.toLowerCase().includes('good') 
+              <span
+                key={idx}
+                className={`text-xs px-3 py-1.5 rounded-full ${feature.toLowerCase().includes('healthy') || feature.toLowerCase().includes('good')
                     ? 'bg-green-100 text-green-700'
                     : feature.toLowerCase().includes('warning') || feature.toLowerCase().includes('elevated')
-                    ? 'bg-yellow-100 text-yellow-700'
-                    : feature.toLowerCase().includes('infection') || feature.toLowerCase().includes('necrotic')
-                    ? 'bg-red-100 text-red-700'
-                    : 'bg-gray-100 text-gray-700'
-                }`}
+                      ? 'bg-yellow-100 text-yellow-700'
+                      : feature.toLowerCase().includes('infection') || feature.toLowerCase().includes('necrotic')
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-gray-100 text-gray-700'
+                  }`}
               >
                 {feature}
               </span>
@@ -437,13 +429,8 @@ export function CareAdviceScreen({
         >
           Save & Return Home
         </button>
-        <button
-          onClick={() => onNavigate('chat')}
-          className="w-full bg-white hover:bg-gray-50 text-[#2F80ED] py-4 px-6 rounded-2xl font-medium border border-gray-200 transition-all duration-200"
-        >
-          Ask AI Assistant
-        </button>
       </div>
+
     </div>
   );
 }

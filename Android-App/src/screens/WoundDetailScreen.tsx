@@ -1,7 +1,4 @@
-<<<<<<< HEAD
 import { useState } from 'react';
-=======
->>>>>>> origin/main
 import { Screen, WoundType } from '../types';
 import { useAppSettings } from '../context/AppSettingsContext';
 
@@ -12,14 +9,11 @@ interface WoundDetailScreenProps {
 
 export function WoundDetailScreen({ onNavigate, woundType }: WoundDetailScreenProps) {
   const { t } = useAppSettings();
-<<<<<<< HEAD
   const [showImageModal, setShowImageModal] = useState(false);
-=======
->>>>>>> origin/main
 
   if (!woundType) {
     return (
-      <div className="min-h-screen bg-[#F9FBFF] p-4 flex items-center justify-center">
+      <div className="min-h-screen bg-medical-bg p-4 flex items-center justify-center">
         <p className="text-gray-500">{t('noWoundTypeSelected')}</p>
       </div>
     );
@@ -59,7 +53,7 @@ export function WoundDetailScreen({ onNavigate, woundType }: WoundDetailScreenPr
   const translatedHealingTime = t(healingTimeKeyMap[woundType.healingTime] as any || woundType.healingTime);
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -122,7 +116,6 @@ export function WoundDetailScreen({ onNavigate, woundType }: WoundDetailScreenPr
           <h4 className="font-medium text-gray-800 text-sm">{t('healingTimeline')}</h4>
           <p className="text-xs text-gray-500 mt-1">{translatedHealingTime}</p>
         </div>
-<<<<<<< HEAD
         <div 
           className="bg-white rounded-2xl p-4 shadow-md cursor-pointer hover:shadow-lg transition-shadow relative overflow-hidden group"
           onClick={() => woundType.imageUrl && setShowImageModal(true)}
@@ -165,24 +158,6 @@ export function WoundDetailScreen({ onNavigate, woundType }: WoundDetailScreenPr
             </li>
           ))}
         </ul>
-=======
-        <div className="bg-white rounded-2xl p-4 shadow-md">
-          <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-2">
-            <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-            </svg>
-          </div>
-          <h4 className="font-medium text-gray-800 text-sm">{t('normalLook')}</h4>
-          <p className="text-xs text-gray-500 mt-1 line-clamp-2">{getWoundLabel('normalAppearance', woundType.normalAppearance)}</p>
-        </div>
-      </div>
-
-      {/* Normal Appearance Full */}
-      <div className="bg-white rounded-2xl p-4 shadow-md mb-4">
-        <h3 className="font-semibold text-gray-800 mb-2">{t('normalAppearance')}</h3>
-        <p className="text-sm text-gray-600">{getWoundLabel('normalAppearance', woundType.normalAppearance)}</p>
->>>>>>> origin/main
       </div>
 
       {/* Danger Signs */}
@@ -222,7 +197,6 @@ export function WoundDetailScreen({ onNavigate, woundType }: WoundDetailScreenPr
           ))}
         </ul>
       </div>
-<<<<<<< HEAD
 
       {/* Important Notes */}
       {woundType.importantNotes && (
@@ -265,8 +239,6 @@ export function WoundDetailScreen({ onNavigate, woundType }: WoundDetailScreenPr
           </div>
         </div>
       )}
-=======
->>>>>>> origin/main
     </div>
   );
 }

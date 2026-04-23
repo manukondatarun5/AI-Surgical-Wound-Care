@@ -1,10 +1,7 @@
 import random
-<<<<<<< HEAD
-=======
 import os
-from sendgrid import SendGridAPIClient
-from sendgrid.helpers.mail import Mail
->>>>>>> origin/main
+from django.conf import settings
+from django.core.mail import send_mail
 from django.conf import settings
 from django.core.mail import send_mail
 
@@ -14,7 +11,7 @@ def generate_otp() -> str:
     return str(random.randint(100000, 999999))
 
 
-<<<<<<< HEAD
+
 def _send_via_smtp(to_email: str, subject: str, html_body: str, text_body: str) -> bool:
     """Send email via SMTP – handles Gmail, works locally and on Render."""
     try:
@@ -31,32 +28,6 @@ def _send_via_smtp(to_email: str, subject: str, html_body: str, text_body: str) 
             return True
         else:
             print(f"❌ SMTP send failed: No email sent.")
-=======
-def _send_via_sendgrid(to_email: str, subject: str, html_body: str, text_body: str) -> bool:
-    """Send email via SendGrid HTTP API (works on Render free tier)."""
-    api_key = os.getenv("SENDGRID_API_KEY", "")
-    from_email = os.getenv("SMTP_FROM_EMAIL", "")
-
-    if not api_key or not from_email:
-        print("❌ SendGrid: SENDGRID_API_KEY or SMTP_FROM_EMAIL not configured.")
-        return False
-
-    try:
-        message = Mail(
-            from_email=from_email,
-            to_emails=to_email,
-            subject=subject,
-            html_content=html_body,
-            plain_text_content=text_body,
-        )
-        sg = SendGridAPIClient(api_key)
-        response = sg.send(message)
-        if response.status_code in (200, 201, 202):
-            print(f"✅ Email sent to {to_email} via SendGrid (status {response.status_code}).")
-            return True
-        else:
-            print(f"❌ SendGrid returned status {response.status_code}: {response.body}")
->>>>>>> origin/main
             return False
     except Exception as e:
         print(f"❌ SMTP send failed: {e}")

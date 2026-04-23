@@ -1,19 +1,17 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { AppSettings } from '../types';
-import { translations, Language, TranslationKey } from '../translations';
+import { translations, TranslationKey } from '../translations';
 
 interface AppSettingsContextType {
     settings: AppSettings;
     profileImage: string | null;
     setProfileImage: (image: string | null) => void;
-    setLanguage: (language: AppSettings['language']) => void;
     updateNotificationSetting: (key: keyof AppSettings['notifications'], value: boolean) => void;
     t: (key: TranslationKey, params?: Record<string, any>) => string;
     showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 const defaultSettings: AppSettings = {
-    language: 'en',
     notifications: {
         push: true,
         email: true,
@@ -40,7 +38,7 @@ const loadSettings = (): AppSettings => {
             const parsed = JSON.parse(saved);
             // migration for new languages
             if (parsed.darkMode !== undefined) delete parsed.darkMode;
-            if (!parsed.language) parsed.language = 'en';
+            if (parsed.language !== undefined) delete parsed.language;
             return parsed;
         }
     } catch (e) {
@@ -97,8 +95,7 @@ export const AppSettingsProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     // Translation helper
     const t = useCallback((key: TranslationKey, params?: Record<string, any>): string => {
-        const lang = settings.language as Language;
-        let translation = (translations[lang] as any)?.[key] || (translations['en'] as any)[key] || key;
+        let translation = (translations as any)[key] || key;
 
         if (params && typeof translation === 'string') {
             Object.entries(params).forEach(([k, v]) => {
@@ -107,19 +104,13 @@ export const AppSettingsProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
 
         return translation;
-    }, [settings.language]);
+    }, []);
 
     const setProfileImage = useCallback((image: string | null) => {
         setProfileImageState(image);
         saveProfileImage(image);
     }, []);
 
-    const setLanguage = useCallback((language: AppSettings['language']) => {
-        setSettings(prev => ({
-            ...prev,
-            language,
-        }));
-    }, []);
 
     const updateNotificationSetting = useCallback(
         (key: keyof AppSettings['notifications'], value: boolean) => {
@@ -140,7 +131,6 @@ export const AppSettingsProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 settings,
                 profileImage,
                 setProfileImage,
-                setLanguage,
                 updateNotificationSetting,
                 t,
                 showToast,

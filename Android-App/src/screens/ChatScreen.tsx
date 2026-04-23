@@ -265,7 +265,7 @@ export function ChatScreen({ onNavigate }: ChatScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF]">
+    <div className="min-h-screen bg-medical-bg">
       {/* Header */}
       <div className="bg-white shadow-sm sticky top-0 z-10">
         <div className="flex items-center gap-4 p-4">

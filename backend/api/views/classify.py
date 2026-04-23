@@ -1,14 +1,11 @@
 """
-classify.py — Wound Classification with TFLite + Gemini Fusion
+classify.py — Wound Classification matching Clinical Tissue Analysis
 
 Pipeline:
-  1. Run custom TFLite model → wound type classification (4 classes)
-  2. Run Gemini Vision AI → detailed tissue composition + clinical notes
-  3. Fuse results:
-      - wound_type: weighted vote (TFLite 60% + Gemini 40%)
-      - tissue_composition: Gemini's values anchored by TFLite profile
-      - confidence: combined confidence
-  4. Deterministic overrides for critical safety flags
+  1. Run CLIP categorizer → wound category validation
+  2. Run specialized CV ROI detection (stitches, burns, scars)
+  3. Run high-precision Lab-based tissue analysis
+  4. Calculate healing score and stage using clinical heuristics
 """
 
 import json
@@ -28,12 +25,13 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from api.models import Wound, Classification
-from api import tflite_classifier
-<<<<<<< HEAD
 from api.clip_validator import clip_validator
-from api.cv_processor import analyze_tissue_lab, segment_wound, process_specialized_wound, analyze_burn_tissue
-=======
->>>>>>> origin/main
+from api.cv_processor import (
+    analyze_tissue_lab, analyze_tissue_lab_v2, segment_wound, 
+    process_specialized_wound, analyze_burn_tissue, 
+    detect_open_wound_roi, get_roi_cropped_bytes
+)
+import cv2
 
 # TFLite class order → normalized label
 # User-provided Healing Score Logic
@@ -48,104 +46,89 @@ def calculate_healing_score(
         drainage_type,
         fever,
         redness_spreading,
-        dressing_changed):
+        dressing_changed,
+        wound_area=0,
+        previous_area=None,
+        previous_tissue=None):
+    """
+    Refined Healing Score Logic with Comparative Progress
+    """
+    # ── STEP 3: TISSUE BASE SCORE (0-40) ─────────────────────────────────────
+    tissue_score = (
+        granulation * 0.4 +
+        epithelial * 0.35 +
+        (slough + white) * 0.1 +
+        necrotic * 0
+    ) / 100 * 40
+    tissue_score = max(0, min(40, tissue_score))
 
-<<<<<<< HEAD
-    # 1. TISSUE BASE SCORE
-    gran_score = granulation * 1.0
-    epi_score = epithelial * 0.9
-    slough_score = slough * -0.6
-    nec_score = necrotic * -1.2
-    white_score = white * -0.3
+    # ── STEP 4: SYMPTOM SCORE (0-25) ─────────────────────────────────────────
+    p_level = str(pain_level).lower()
+    pain_score = 10 if p_level in ["none", "no", "0"] else 6 if p_level in ["mild", "moderate", "1"] else 2
+    
+    d_type = str(drainage_type).lower()
+    drainage_score = 10 if d_type in ["dry", "no", "none", "0"] else 8 if d_type == "clear" else 4 if d_type == "yellow" else 0
+    
+    fever_score = 2.5 if not fever else 0
+    redness_score = 2.5 if not redness_spreading else 0
+    
+    symptom_score = pain_score + drainage_score + fever_score + redness_score
 
-    tissue_raw = gran_score + epi_score + slough_score + nec_score + white_score
-    tissue_score = (tissue_raw + 100) / 2
-    tissue_score = max(0, min(100, tissue_score))
+    # ── STEP 5: TIMELINE SCORE (0-10) ────────────────────────────────────────
+    timeline_score = 10 if surgery_days > 14 else 8 if surgery_days > 7 else 5
 
-    # 2. CLINICAL SYMPTOM SCORE
-    clinical_score = 0
-    pain_scores = {"none": 5, "mild": 0, "severe": -10}
-    clinical_score += pain_scores.get(pain_level, 0)
+    # ── STEP 6: CARE SCORE (0-10) ────────────────────────────────────────────
+    care_score = 10 if dressing_changed else 4
 
-    drainage_scores = {"dry": 5, "clear": 0, "yellow": -15, "green": -25}
-    clinical_score += drainage_scores.get(drainage_type, 0)
+    # ── STEP 7: PROGRESS SCORE (0-15) ────────────────────────────────────────
+    progress_score = 7.5 # Neutral starting point
+    progress_label = "No history"
 
-    clinical_score += -20 if fever else 5
-    clinical_score += -15 if redness_spreading else 3
-    clinical_score += 2 if dressing_changed else -5
-    clinical_score = max(-40, min(20, clinical_score))
-=======
-MODEL_NAMES = [
-    'gemini-3-flash-preview',
-    'gemini-3-pro-preview',
-    'gemini-2.5-flash',
-    'gemini-2.5-pro',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-]
+    if previous_area is not None and previous_area > 0:
+        # 1. Percent Area Reduction (PAR)
+        area_reduction = ((previous_area - wound_area) / previous_area) * 100
+        
+        # 2. Tissue Change Analysis
+        tissue_bonus = 0
+        if previous_tissue:
+            curr_healthy = granulation + epithelial
+            prev_healthy = previous_tissue.get('red', 20) + previous_tissue.get('pink', 20)
+            tissue_bonus = (curr_healthy - prev_healthy) * 0.1 # Small bonus for healthy growth
 
-CLASSIFY_PROMPT = """Analyze this medical wound photograph with clinical precision.
+        # Calculate final progress component
+        # PAR of 20% + some healthy growth yields max bonus
+        progress_contribution = (area_reduction * 0.4) + tissue_bonus
+        progress_score = max(0, min(15, 7.5 + progress_contribution))
 
-STEP 1: IDENTIFY THE WOUND BED
-Locate the exact boundaries of the open wound (the 'wound bed').
-EXCLUDE and IGNORE the following as background (0%):
-- All surrounding skin (periwound skin), even if it's red or inflamed.
-- Bandages, gauze, medical tape, or rulers.
-- Background surfaces (bedsheets, floors, clothing).
-- Body hair, shadows, or glare.
+        if area_reduction > 10: progress_label = "Improving"
+        elif area_reduction > -5: progress_label = "Stable"
+        else: progress_label = "Worsening"
 
-STEP 2: TISSUE ANALYSIS (WOUND BED ONLY)
-Within the boundaries of the wound bed ONLY, estimate the percentage of the area covered by these tissue types:
+    # ── STEP 8: FINAL HEALING SCORE (0-100) ──────────────────────────────────
+    healing_score = tissue_score + symptom_score + timeline_score + care_score + progress_score
+    healing_score = round(max(0, min(100, healing_score)), 2)
 
-RED tissue (Granulation): Beefy, dark-red, moist, bumpy/nodular surface (looks like raw hamburger meat).
-PINK tissue (Epithelium): Pale pink, smooth thin film, often growing in from edges (regrowing skin).
-YELLOW tissue (Slough): Stringy, wet, creamy-yellow or grayish fibrin strands (non-viable tissue).
-WHITE tissue (Dense Fibrin): Thick white paste, "cottage cheese" texture, or dry white plaques.
-BLACK tissue (Necrosis/Eschar): Dry, hard, leathery dark-brown or black dead tissue.
-
-CRITICAL CLINICAL RULES:
-- The total of RED + PINK + YELLOW + WHITE + BLACK must equal exactly 100%.
-- Surrounding healthy skin is NOT PINK tissue. Pink tissue is ONLY new skin INSIDE or at the immediate inner edge of the wound bed.
-- Skin redness (erythema) is NOT RED tissue. Red tissue is ONLY granulation tissue inside the wound bed.
-- If the image contains zero wound (e.g., just healthy skin), set all percentages to 0 and state "No wound detected" in notes.
-
-Return ONLY the following JSON with no markdown:
-{
-  "tissue_composition": {"red": 0-100, "pink": 0-100, "yellow": 0-100, "black": 0-100, "white": 0-100},
-  "redness_level": 0-100 (degree of periwound skin redness),
-  "discharge_detected": true/false,
-  "discharge_type": "none/clear/yellow/green/bloody",
-  "edge_quality": 0-100 (100=healthy and migrating, 0=rolled/stalled),
-  "wound_location": [ymin, xmin, ymax, xmax],
-  "confidence": 0-100,
-  "notes": "Clearly describe the wound bed boundaries vs the background, and explain why you assigned the tissue percentages you did."
-}"""
->>>>>>> origin/main
-
-    # 3. SURGERY TIMELINE CHECK
-    timeline_score = 0
-    if surgery_days > 10 and necrotic > 20: timeline_score -= 10
-    if surgery_days > 14 and slough > 20: timeline_score -= 8
-    if surgery_days > 7 and granulation < 20: timeline_score -= 5
-    if surgery_days > 10 and epithelial > 15: timeline_score += 5
-
-    # 4. FINAL SCORE
-    final_score = tissue_score + clinical_score + timeline_score
-    final_score = max(1, min(100, final_score))
-
-    # 5. HEALING STAGE
-    if final_score >= 85: stage = "Excellent Healing"
-    elif final_score >= 70: stage = "Good Healing"
-    elif final_score >= 50: stage = "Moderate Healing"
-    elif final_score >= 30: stage = "Poor Healing"
-    else: stage = "High Infection Risk"
+    # ── STEP 9: INFECTION RISK & STATUS ──────────────────────────────────────
+    infection_risk = "HIGH" if (fever or drainage_type == "green" or redness_spreading) else "LOW"
+    
+    if healing_score >= 85: status_label = "Excellent Healing"
+    elif healing_score >= 70: status_label = "Good Healing"
+    elif healing_score >= 55: status_label = "Moderate Healing"
+    elif healing_score >= 40: status_label = "Poor Healing"
+    else: status_label = "Critical Condition"
 
     return {
+        "final_score": healing_score,
+        "healingScore": healing_score,
         "tissue_score": round(tissue_score, 2),
-        "clinical_score": clinical_score,
+        "symptom_score": symptom_score,
         "timeline_score": timeline_score,
-        "final_score": round(final_score, 2),
-        "stage": stage
+        "care_score": care_score,
+        "progress_score": round(progress_score, 2),
+        "infection_risk": infection_risk,
+        "statusLabel": status_label,
+        "stage": status_label,
+        "progress": progress_label
     }
 
 def compute_severity_from_tissue(tissue: dict, discharge_type: str = "none",
@@ -219,8 +202,7 @@ WOUND_TYPE_ALIASES = {
 
 ALL_TYPES = ["Normal Healing", "Delayed Healing", "Infection Risk", "Active Infection", "High Urgency"]
 
-# TFLite class order → normalized label
-TFLITE_CLASSES = ["Normal Healing", "Delayed Healing", "Infection Risk", "High Urgency"]
+
 
 # Tissue profiles are NO LONGER USED per user request (strict AI only)
 TISSUE_PROFILES = {}
@@ -231,166 +213,15 @@ def normalize_wound_type(raw: str) -> str:
     return WOUND_TYPE_ALIASES.get(raw.lower().strip(), raw)
 
 
-def fuse_results(tflite_result: dict, gemini_result: dict | None) -> dict:
+
+
+
+
+def _classify_wound_internal(request, save_to_db=True):
     """
-    STRICT AI MODE: ENFORCED PER USER REQUEST.
-    Tissue composition MUST come from Gemini. Fallbacks are disabled.
+    Internal logic for wound classification using CLIP and CV analysis.
+    Decoupled from persistence to allow 'preview' mode.
     """
-    g_tissue = (gemini_result or {}).get("tissue_composition", {})
-    has_valid_gemini_tissue = (
-        isinstance(g_tissue, dict)
-        and all(k in g_tissue for k in ("red", "pink", "yellow", "black", "white"))
-    )
-
-    if not has_valid_gemini_tissue:
-        # Return a failure signal for tissue-based fields
-        return {
-            "success": False,
-            "error": "Gemini AI analysis unavailable (Quota). Fallback profiles disabled.",
-            "wound_type": "Unknown",
-            "severity_level": "None",
-            "confidence": 0,
-            "probabilities": {t: 0 for t in TFLITE_CLASSES},
-            "redness_level": 0,
-            "discharge_detected": False,
-            "discharge_type": "none",
-            "edge_quality": 0,
-            "tissue_composition": {"red": 0, "pink": 0, "yellow": 0, "black": 0, "white": 0},
-            "wound_location": [0, 0, 1000, 1000],
-            "notes": "Quota exceeded. No tissue analysis performed.",
-            "source": "none"
-        }
-
-    # Normalize Gemini tissue to sum 100
-    total = sum(float(g_tissue.get(k, 0)) for k in ("red", "pink", "yellow", "black", "white"))
-    tissue_keys = ("red", "pink", "yellow", "black", "white")
-    if total > 0:
-        normalized = {k: float(g_tissue.get(k, 0)) / total * 100 for k in tissue_keys}
-        tissue = {k: round(normalized[k], 1) for k in tissue_keys}
-    else:
-        # Should not happen with valid tissue, but safety check
-        tissue = {k: 0.0 for k in tissue_keys}
-
-    # ── Step 3: Clinical fields from Gemini ─────────────────────────────────
-    redness_level  = float((gemini_result or {}).get("redness_level", 40))
-    discharge_det  = (gemini_result or {}).get("discharge_detected", False)
-    discharge_type = (gemini_result or {}).get("discharge_type", "none")
-    edge_quality   = (gemini_result or {}).get("edge_quality", 50)
-    wound_location = (gemini_result or {}).get("wound_location", [0, 0, 1000, 1000])
-    notes          = (gemini_result or {}).get("notes", "")
-
-    # ── Step 4: Authoritative wound_type and severity from tissue numbers ───
-    final_type, severity_level, base_conf = compute_severity_from_tissue(
-        tissue, discharge_type, redness_level
-    )
-
-    # ── Step 4b: Special Case — Healed/Scar Detection ──────────────────────
-    is_healed_tissue = (tissue.get("pink", 0) + tissue.get("red", 0)) >= 90
-    if final_type == "Normal Healing" and is_healed_tissue:
-        severity_level = "Low (Healed)"
-        if base_conf < 90: base_conf = 95.0
-
-    # ── Step 5: Confidence & Source ─────────────────────────────────────────
-    gemini_conf = float((gemini_result or {}).get("confidence", 60))
-    final_confidence = min(99, gemini_conf + 5)
-    source = "tflite+gemini"
-
-    # ── Step 6: Build probabilities ─────────────────────────────────────────
-    all_types = ["Normal Healing", "Delayed Healing", "Infection Risk", "Active Infection", "High Urgency"]
-    base_prob = 100 / len(all_types)
-    final_probs = {t: round(base_prob, 1) for t in all_types}
-    final_probs[final_type] = round(final_confidence, 1)
-    
-    remaining = 100 - final_confidence
-    other_types = [t for t in all_types if t != final_type]
-    for t in other_types:
-        final_probs[t] = round(remaining / len(other_types), 1)
-
-    return {
-        "success":            True,
-        "wound_type":         final_type,
-        "severity_level":     severity_level,
-        "confidence":         final_confidence,
-        "probabilities":      final_probs,
-        "redness_level":      redness_level,
-        "discharge_detected": discharge_det,
-        "discharge_type":     discharge_type,
-        "edge_quality":       edge_quality,
-        "tissue_composition": tissue,
-        "wound_location":     wound_location,
-        "notes":              notes,
-        "source":             source,
-    }
-
-
-def run_gemini_classify(img_path: str) -> dict | None:
-    """Run Gemini classification on the wound image. Returns result dict or None."""
-    try:
-        # Always use inline data for less restrictive quotas
-        with open(img_path, 'rb') as f:
-            image_part = {"mime_type": "image/jpeg", "data": f.read()}
-
-        response = None
-        for m_name in MODEL_NAMES:
-            model_success = False
-            # 3 retries per model for rate limits
-            for attempt in range(3):
-                try:
-                    model = genai.GenerativeModel(m_name)
-                    response = model.generate_content([image_part, CLASSIFY_PROMPT])
-                    if not response or not response.candidates or not response.text:
-                        print(f"[CLASSIFY] Model {m_name} returned empty/blocked response")
-                        break # breaking attempt loop, try next model
-                    print(f"[CLASSIFY] Gemini model {m_name} succeeded on attempt {attempt+1}")
-                    model_success = True
-                    break
-                except Exception as e:
-                    err_msg = str(e)
-                    print(f"[CLASSIFY] Model {m_name} attempt {attempt+1} failed: {type(e).__name__}: {err_msg[:100]}...")
-                    if "429" in err_msg or "Quota" in err_msg or "ResourceExhausted" in type(e).__name__:
-                        time.sleep(2 ** attempt + 3) # delays: 4s, 5s (total 9s before giving up on this model)
-                    else:
-                        break # not a rate limit, don't retry this model
-
-            if model_success:
-                break
-
-        if not response or not response.text:
-            return None
-
-        response_text = response.text.strip()
-        print(f"[CLASSIFY] Gemini raw: {response_text[:300]}")
-
-        # Strip markdown code fences
-        clean = response_text
-        if clean.startswith("```"):
-            parts = clean.split("```")
-            clean = parts[1] if len(parts) > 1 else clean
-            if clean.startswith("json"):
-                clean = clean[4:]
-            clean = clean.strip()
-
-        try:
-            return json.loads(clean)
-        except json.JSONDecodeError:
-            s = clean.find("{")
-            e = clean.rfind("}") + 1
-            if s >= 0 and e > s:
-                return json.loads(clean[s:e])
-        return None
-
-    except Exception as e:
-        print(f"[CLASSIFY] Gemini classification error: {type(e).__name__}: {e}")
-        return None
-
-
-@api_view(['POST'])
-def classify_wound(request):
-<<<<<<< HEAD
-    """Classify wound using TFLite + Local CLIP Tissue Analysis (No Gemini)."""
-=======
-    """Classify wound using TFLite model + Gemini Vision fusion."""
->>>>>>> origin/main
     wound_id = request.data.get('wound_id')
     if not wound_id:
         return Response({"success": False, "error": "wound_id required"}, status=status.HTTP_400_BAD_REQUEST)
@@ -399,10 +230,7 @@ def classify_wound(request):
     if not wound:
         return Response({"success": False, "error": "Wound not found"}, status=status.HTTP_404_NOT_FOUND)
 
-<<<<<<< HEAD
-=======
     # Resolve actual disk path
->>>>>>> origin/main
     img_path = wound.image_path
     if not os.path.isabs(img_path):
         img_path = os.path.join(settings.BASE_DIR, img_path)
@@ -411,119 +239,162 @@ def classify_wound(request):
 
     try:
         start_time = time.time()
-<<<<<<< HEAD
         with open(img_path, 'rb') as f:
             image_bytes = f.read()
 
-        # ── Step 1: TFLite Wound Type Classification (Local) ──────────────────
-        tflite_result = tflite_classifier.classify_image(image_bytes)
-        print(f"[CLASSIFY] TFLite: {tflite_result['wound_type']} ({tflite_result['confidence']}%)")
-
-        # ── Step 2a: CLIP + TFLite Agreement Check ────────────────────────────
+        # ── Step 1: Category Identification (Global Context First) ────────
         clip_category, clip_conf = clip_validator.classify(image_bytes)
-        print(f"[CLASSIFY] CLIP Category: {clip_category} ({clip_conf:.1f}%)")
+        print(f"[CLASSIFY] Global Category: {clip_category} ({clip_conf:.1f}%)")
 
-        # Early rejection for normal skin if very confident
-        if clip_category in ["normal_skin", "no_wound"] and clip_conf > 90:
-            print(f"[CLASSIFY] {clip_category} detected. Rejecting as non-wound image.")
-            # Delete record to keep database clean
+        # CV-based wound-like area detection for secondary validation
+        _, cv_wound_area = detect_open_wound_roi(image_bytes)
+        print(f"[CLASSIFY] CV-detected wound-like area: {cv_wound_area} px")
+
+        # Categories that are always rejected (no active wound to analyse)
+        REJECT_CATEGORIES = ["normal_skin", "no_wound", "scar", "healed_wound"]
+
+        # Early rejection — hard (if CLIP identifies as non-wound) or uncertain (low CV area)
+        is_strict_reject = clip_category in ["normal_skin", "no_wound"]
+        is_heuristic_reject = clip_category in ["scar", "healed_wound"] and clip_conf > 70
+        is_uncertain_reject = clip_category == "error" and cv_wound_area < 500
+
+        if is_strict_reject or is_heuristic_reject or is_uncertain_reject:
+            reason_map = {
+                "normal_skin":   "healthy skin with no wound",
+                "scar":          "a fully healed scar (no active wound)",
+                "healed_wound":  "a healed wound (no active wound)",
+            }
+            rejection_reason = reason_map.get(clip_category, "non-wound image")
+            print(f"[CLASSIFY] {clip_category} detected (conf={clip_conf:.1f}, area={cv_wound_area}). Rejecting as {rejection_reason}.")
             if os.path.exists(img_path):
                 try: os.remove(img_path)
                 except: pass
             wound.delete()
             return Response({
-                "success": False, 
-                "error": "No wound detected: This photo appears to be normal skin. Please upload a clear photo of the wound.",
+                "success": False,
+                "error": f"No active wound detected: This photo appears to show {rejection_reason}. Please upload a clear photo of an active wound that requires monitoring.",
                 "is_invalid": True
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # FALLBACK: If CLIP returns normal_skin, sutured_wound, or scar,
-        # but TFLite is confident it IS an active healing stage, investigate further.
-        tflite_is_wound = tflite_result['wound_type'] in ["Normal Healing", "Delayed Healing", "Infection Risk", "High Urgency"]
-        
-        # If CLIP says it's NOT an open wound, but TFLite says it IS, try segmentation as a tie-breaker
-        # Lowered threshold to 25% to catch 4-class model leaders (like Delayed Healing @ 28%)
-        if clip_category != "open_wound" and tflite_is_wound and tflite_result['confidence'] > 25:
-            print(f"[CLASSIFY] CLIP/TFLite mismatch — CLIP={clip_category}, TFLite={tflite_result['wound_type']}({tflite_result['confidence']:.1f}%). Verifying...")
-            # Run segmentation quickly to see if there's an actual open area
+        # ── Step 2: ROI Focusing & Refinement ──────────────────────────────
+        # Only sutured_wound and burn_wound get specialized processing now
+        is_specialized = clip_category in ["sutured_wound", "burn_wound"]
+        temp_mask, temp_area = None, 0
+
+        # If it's an open wound OR uncertainty is high, try segmentation to focus
+        if clip_category == "open_wound" or (not is_specialized and clip_conf < 75):
             temp_mask, temp_area = segment_wound(image_bytes)
-            # If segmentation model finds a significant area (>2% of image or some absolute threshold), trust it
-            if temp_area > 1000: # Threshold for "significant" open area
-                print(f"[CLASSIFY] Segmentation confirmed open area ({temp_area} px). Overriding CLIP to open_wound.")
-                clip_category = "open_wound"
-            else:
-                print(f"[CLASSIFY] Segmentation confirmed NO large open area. Keeping CLIP category: {clip_category}")
+            if temp_area > 1000:
+                print(f"[CLASSIFY] Segment model found focus area ({temp_area} px). Refining...")
+                roi_bytes = get_roi_cropped_bytes(image_bytes, temp_mask)
+                roi_category, roi_conf = clip_validator.classify(roi_bytes)
+                
+                # If segmentation is very confident (>8000px) and global was normal_skin, override
+                if clip_category in ["normal_skin", "no_wound"] and temp_area > 8000:
+                    print(f"[CLASSIFY] Segmentation confirmed open area. Overriding {clip_category} to open_wound.")
+                    clip_category = "open_wound"
+                    clip_conf = 80.0
+                elif not is_specialized:
+                    # Update category from ROI if not specialized
+                    clip_category = roi_category
+                    clip_conf = roi_conf
+            
+            # Final check post-refinement — reject healed/non-wound categories
+            if clip_category in ["normal_skin", "no_wound", "scar", "healed_wound"]:
+                print(f"[CLASSIFY] Post-refinement rejection: {clip_category}")
+                if os.path.exists(img_path):
+                    try: os.remove(img_path)
+                    except: pass
+                wound.delete()
+                return Response({
+                    "success": False,
+                    "error": "No active wound detected: Analysis confirmed this area does not contain an active wound.",
+                    "is_invalid": True
+                }, status=status.HTTP_400_BAD_REQUEST)
 
         mask = None
         wound_area = 0
         specialized_data = None
 
         if clip_category == "open_wound":
-            print("[CLASSIFY] Open wound detected. Running high-precision segmentation...")
-            mask, wound_area = segment_wound(image_bytes)
+            # Re-use the mask from the ROI step if available, or re-run
+            if 'temp_mask' in locals() and temp_area > 1000:
+                mask = temp_mask
+                wound_area = temp_area
+            else:
+                mask, wound_area = segment_wound(image_bytes)
         else:
-            print(f"[CLASSIFY] {clip_category} detected. Running specialized ROI detection...")
             specialized_data = process_specialized_wound(image_bytes, clip_category)
             if specialized_data:
                 mask = specialized_data.get("mask")
                 if mask is not None:
                     wound_area = int(np.sum(mask > 0))
-                print(f"[CLASSIFY] Specialized ROI found. Incision: {specialized_data.get('incision_detected')}")
-
-        clip_tissue = clip_validator.classify_tissue(image_bytes)
+        # ROI focused tissue analysis (using segment mask if open_wound)
+        if clip_category == "open_wound" and mask is not None:
+            roi_bytes_focused = get_roi_cropped_bytes(image_bytes, mask)
+        else:
+            roi_bytes_focused = image_bytes
+            
+        clip_tissue = clip_validator.classify_tissue(roi_bytes_focused)
         
-        # High-precision Lab-based tissue analysis ONLY if it's an open wound
-        lab_tissue_data = None
-        burn_data = None
-        if clip_category == "burn_wound":
-            try:
-                burn_data = analyze_burn_tissue(image_bytes, mask=mask)
-                print(f"[CLASSIFY] Burn Tissue Indicators: {burn_data}")
-            except Exception as cv_err:
-                print(f"[CLASSIFY] Burn tissue analysis failed: {cv_err}")
-        
-        # Enable high-precision Lab-based tissue analysis for ALL detected categories
-        # This ensures overlays (boundary/tissue color) are generated for sutured wounds and scars too.
+        # High-precision Lab-based tissue analysis
         try:
-            lab_tissue_data = analyze_tissue_lab(image_bytes, mask=mask, category=clip_category)
+            if clip_category in ["sutured_wound", "scar"]:
+                print(f"[CLASSIFY] Running Specialized V2 Tissue Analysis for {clip_category}...")
+                lab_tissue_data = analyze_tissue_lab_v2(image_bytes, mask=mask)
+            else:
+                print(f"[CLASSIFY] Running Standard Tissue Analysis for {clip_category}...")
+                lab_tissue_data = analyze_tissue_lab(image_bytes, mask=mask, category=clip_category)
+                
             if lab_tissue_data:
                 # Exclude huge base64 string from logs
                 print_data = {k: v for k, v in lab_tissue_data.items() if k != 'overlay_image' and k != 'boundary_image'}
-                print(f"[CLASSIFY] Tissue Analysis (LAB): {print_data}")
+                # print(f"[CLASSIFY] Tissue Analysis (LAB): {print_data}")
         except Exception as cv_err:
             print(f"[CLASSIFY] Lab tissue analysis failed: {cv_err}")
         
-        # Merge results, prioritize LAB CV for precision
+        # ── Combined Tissue Analysis (CLIP semantic + LAB pixel precision) ────
         tissue_composition = {
-            "red": 20, "pink": 20, "yellow": 20, "black": 20, "white": 20
+            "red": 0, "pink": 0, "yellow": 0, "black": 0, "white": 0
         }
         
-        if clip_tissue:
-            tissue_composition.update(clip_tissue)
-            
+        # ── Combined Tissue Analysis (CLIP semantic + LAB pixel precision) ────
         if lab_tissue_data:
-            tissue_composition["red"] = lab_tissue_data["granulation"]
-            tissue_composition["pink"] = lab_tissue_data["epithelial"]
-            tissue_composition["yellow"] = lab_tissue_data["slough"]
-            tissue_composition["black"] = lab_tissue_data["necrotic"]
-            tissue_composition["white"] = lab_tissue_data["white"]
-
-        # ── Step 3: Local Clinical Logic ──────────────────────────────────────
-        # Use TFLite model's type as the primary source of truth if confident (>70%)
-        # Otherwise, use the clinical heuristic as a tie-breaker.
-        tflite_type = tflite_result['wound_type']
-        tflite_conf = tflite_result['confidence']
-        
+            # User requested pure CV analysis (LAB pixel-level precision)
+            # Re-mapping LAB keys to standard UI keys
+            for key in ["red", "pink", "yellow", "black", "white"]:
+                lab_key = {
+                    "red": "granulation", "pink": "epithelial", 
+                    "yellow": "slough", "black": "necrotic", "white": "white"
+                }[key]
+                # Use 100% Lab precision if available
+                tissue_composition[key] = float(round(lab_tissue_data.get(lab_key, 0.0), 1))
+        elif clip_tissue:
+            # Fallback to CLIP only if CV analysis failed/missing
+            tissue_composition.update(clip_tissue)
         # ── Step 3: Healing Score Calculation ────────────────────────────────
         # Retrieve clinical data from request if available (passed from analyze_full)
         clinical_data = request.data.get('clinical_data', {})
         surgery_days = int(clinical_data.get('daysSinceSurgery', 0))
         pain_level = clinical_data.get('painLevel', 'none')
         drainage_type = clinical_data.get('discharge', 'dry')
+        if drainage_type == 'no': drainage_type = 'dry' # Handle frontend 'no' mapping
         fever = bool(clinical_data.get('fever', False))
         redness_spreading = bool(clinical_data.get('rednessSpread', False))
         dressing_changed = bool(clinical_data.get('dressingChanged', True))
 
+        # Healing Progress Logic: Compare current wound area with previous scan if available
+        previous_area = None
+        previous_tissue = None
+        if wound.case:
+            last_wound = Wound.objects.filter(
+                case=wound.case,
+                status='analyzed'
+            ).exclude(id=wound.id).order_by('-upload_date').first()
+            
+            if last_wound:
+                previous_area = last_wound.analysis.get('wound_area_pixels') if last_wound.analysis else None
+                previous_tissue = last_wound.tissue_composition
         healing_results = calculate_healing_score(
             granulation=tissue_composition.get('red', 0),
             epithelial=tissue_composition.get('pink', 0),
@@ -535,33 +406,63 @@ def classify_wound(request):
             drainage_type=drainage_type,
             fever=fever,
             redness_spreading=redness_spreading,
-            dressing_changed=dressing_changed
+            dressing_changed=dressing_changed,
+            wound_area=wound_area,
+            previous_area=previous_area,
+            previous_tissue=previous_tissue
         )
         
         final_score = float(healing_results["final_score"])
         heur_type = str(healing_results["stage"])
-        
+        # ── Tissue-based severity (primary signal for ALL active wounds) ────────
+        # compute_severity_from_tissue() maps tissue color % → severity label
+        tissue_type, tissue_severity, _ = compute_severity_from_tissue(
+            tissue_composition,
+            discharge_type=drainage_type,
+            redness_level=30.0   # baseline; no dynamic redness sensor yet
+        )
+        # Map to 3-level UI labels used downstream
+        _SEVERITY_MAP = {
+            "Critical":  "Critical",   # black >= 20 %
+            "High":      "High",       # black >= 10 % or active infection indicators
+            "Moderate":  "Moderate",   # slough-dominant / infection risk
+            "Low":       "Low",        # healthy tissue dominant
+        }
+        tissue_severity = _SEVERITY_MAP.get(tissue_severity, "Moderate")
+
         if clip_category == "burn_wound":
             final_type = "Burn Wound"
-            # Maintain existing burn severity logic or override with healing_results
-            severity_level = "High" if final_score < 40 else ("Moderate" if final_score < 70 else "Low")
-        elif clip_category in ["sutured_wound"]:
+            severity_level = tissue_severity   # tissue color drives burn severity too
+        elif clip_category == "sutured_wound":
             final_type = "Sutured / Surgical"
-            severity_level = "Low" if final_score >= 70 else "Moderate"
+            severity_level = tissue_severity
         elif clip_category in ["scar", "healed_wound"]:
+            # Safety fallback — should never reach here (rejected earlier)
             final_type = "Healed Scar"
             severity_level = "Low"
-        elif tflite_conf > 70:
-            final_type = tflite_type
-            severity_level = "High" if final_score < 30 else ("Moderate" if final_score < 60 else "Low")
         else:
+            # open_wound — use the heuristic label from healing score
             final_type = heur_type
-            severity_level = "High" if final_score < 30 else ("Moderate" if final_score < 60 else "Low")
-            
-        print(f"[CLASSIFY] Choice: Model={tflite_type}({tflite_conf}%) vs Heur={heur_type}. Final={final_type} Score={final_score}")
+            severity_level = tissue_severity
 
+        print(f"\n[CLASSIFY] Tissue → {tissue_severity} | Result: {final_type} | OVERALL SCORE: {final_score:.2f}%")
+        print(f"[CLASSIFY] Tissue composition: { {k: f'{v}%' for k,v in tissue_composition.items()} }")
+        
+        # Risk level mapping for Android UI
+        android_risk = "normal"
+        if final_score < 35: android_risk = "critical"
+        elif final_score < 55: android_risk = "infected"
+        elif final_score < 75: android_risk = "warning"
+
+        # Detected Features
+        features = [f"Analysis: {final_type}"]
+        
+        # Inject raw tissue data for UI debugging
+        tissue_summary = f"CV: R={tissue_composition.get('red',0)}% P={tissue_composition.get('pink',0)}% Y={tissue_composition.get('yellow',0)}%"
+        features.append(tissue_summary)
+        
         # ── Step 4: Final Probabilities & Formatting ─────────────────────────
-        final_confidence = min(98, tflite_result['confidence'] + 5)
+        final_confidence = min(98, final_score + 5)
         
         # Standard healing-stage types shown in probabilities breakdown
         all_types = ["Low Risk", "Delayed Healing", "Monitor Closely", "Infected / High Risk", "Critical Urgent"]
@@ -581,142 +482,89 @@ def classify_wound(request):
 
         processing_time = int((time.time() - start_time) * 1000)
 
-        # ── Step 5: Save to Database ──────────────────────────────────────────
-        clf = Classification.objects.create(
-            wound=wound,
-            wound_type=final_type,
-            confidence=final_confidence,
-=======
+        # ── Step 5: Persistence (Conditional) ────────────────────────────────
+        clf_id = None
+        if save_to_db:
+            clf = Classification.objects.create(
+                wound=wound,
+                wound_type=final_type,
+                confidence=final_confidence,
+                all_probabilities=final_probs,
+                processing_time_ms=processing_time,
+            )
+            clf_id = clf.id
 
-        # ── Step 1: TFLite inference ───────────────────────────────────────────
-        tflite_result = None
-        try:
-            with open(img_path, 'rb') as f:
-                image_bytes = f.read()
-            tflite_result = tflite_classifier.classify_image(image_bytes)
-            print(f"[CLASSIFY] TFLite: {tflite_result['wound_type']} ({tflite_result['confidence']}%)")
-        except Exception as e:
-            print(f"[CLASSIFY] TFLite failed: {type(e).__name__}: {e}")
-            # Fallback TFLite result
-            tflite_result = {
-                "wound_type": "Normal Healing",
-                "confidence": 40,
-                "probabilities": {t: 25.0 for t in TFLITE_CLASSES},
+            wound.status = "analyzed"
+            wound.classification = final_type
+            wound.confidence = final_confidence
+            wound.redness_level = 30.0 # Standard local baseline
+            wound.discharge_detected = False
+            wound.discharge_type = "none"
+            wound.edge_quality = 70
+            wound.tissue_composition = tissue_composition
+            
+            # Strip heavy base64 images from JSON data to prevent DB bloat
+            lab_metrics_clean = None
+            if lab_tissue_data:
+                lab_metrics_clean = {k: v for k, v in lab_tissue_data.items() if k not in ['overlay_image', 'boundary_image']}
+
+            wound.analysis = {
+                "source": "lab_cv_segmentation_fusion",
+                "tissue_composition": tissue_composition,
+                "lab_metrics": lab_metrics_clean,
+                "wound_area_pixels": wound_area,
+                "healing_details": healing_results,
+                "healingScore": healing_results.get("healingScore", final_score),
+                "riskLevel": android_risk,
+                "severityLevel": severity_level,
+                "severityLabel": tissue_type,
+                "notes": f"High-precision segmentation analysis ({'Masked' if mask is not None else 'Unmasked'}). Dominant: {max(tissue_composition, key=lambda k: tissue_composition.get(k, 0))}. Area: {wound_area} px."
             }
+            wound.save()
 
-        # ── Step 2: Gemini tissue analysis ────────────────────────────────────
-        gemini_result = run_gemini_classify(img_path)
-        if gemini_result:
-            print(f"[CLASSIFY] Gemini: {gemini_result.get('wound_type')} ({gemini_result.get('confidence')}%)")
-        else:
-            print("[CLASSIFY] Gemini unavailable — using TFLite only")
-
-        # ── Step 3: Fuse results ───────────────────────────────────────────────
-        fused = fuse_results(tflite_result, gemini_result)
-        processing_time = int((time.time() - start_time) * 1000)
-
-        # ── Step 4: Deterministic safety overrides ────────────────────────────
-        t = fused["tissue_composition"]
-        total_necrosis = t.get("black", 0)
-        total_slough = t.get("yellow", 0) + t.get("white", 0)
-
-        final_type  = fused["wound_type"]
-        final_probs = fused["probabilities"]
-
-        if total_necrosis >= 10:
-            final_type = "High Urgency"
-            final_probs["High Urgency"] = max(final_probs.get("High Urgency", 0), 90)
-        elif total_slough >= 20:
-            if fused.get("discharge_detected") and fused.get("discharge_type") in ["yellow", "green"]:
-                final_type = "Active Infection"
-                final_probs["Active Infection"] = max(final_probs.get("Active Infection", 0), 85)
-            elif final_type == "Normal Healing":
-                final_type = "Delayed Healing"
-                final_probs["Delayed Healing"] = max(final_probs.get("Delayed Healing", 0), 80)
-
-        # ── Step 5: Save to database ──────────────────────────────────────────
-        clf = Classification.objects.create(
-            wound=wound,
-            wound_type=final_type,
-            confidence=fused["confidence"],
->>>>>>> origin/main
-            all_probabilities=final_probs,
-            processing_time_ms=processing_time,
-        )
-
-        wound.status = "analyzed"
-        wound.classification = final_type
-<<<<<<< HEAD
-        wound.confidence = final_confidence
-        wound.redness_level = 30.0 # Standard local baseline
-        wound.discharge_detected = False
-        wound.discharge_type = "none"
-        wound.edge_quality = 70
-        wound.tissue_composition = tissue_composition
-        
-        # Strip heavy base64 images from JSON data to prevent DB bloat
-        # These are still returned in the API response below but not saved to the persistent analysis history
-        lab_metrics_clean = None
-        if lab_tissue_data:
-            lab_metrics_clean = {k: v for k, v in lab_tissue_data.items() if k not in ['overlay_image', 'boundary_image']}
-
-        wound.analysis = {
-            "source": "lab_cv_segmentation_fusion",
-            "tissue_composition": tissue_composition,
-            "lab_metrics": lab_metrics_clean,
-            "wound_area_pixels": wound_area,
-            "healing_details": healing_results,
-            "notes": f"High-precision segmentation analysis ({'Masked' if mask is not None else 'Unmasked'}). Dominant: {max(tissue_composition, key=lambda k: tissue_composition.get(k, 0))}. Area: {wound_area} px."
-        }
-=======
-        wound.confidence = fused["confidence"]
-        wound.redness_level = fused["redness_level"]
-        wound.discharge_detected = fused["discharge_detected"]
-        wound.discharge_type = fused["discharge_type"]
-        wound.edge_quality = fused["edge_quality"]
-        wound.tissue_composition = t
-        wound.analysis = fused
->>>>>>> origin/main
-        wound.save()
-
-        return Response({
+        # Build response payload (Always returned)
+        response_data = {
             "success":           True,
-            "classification_id": clf.id,
+            "classification_id": clf_id,
+            "wound_id":          wound.id, # Useful for confirmation
             "wound_type":        final_type,
-<<<<<<< HEAD
             "confidence":        final_confidence,
             "probabilities":     final_probs,
             "severity_level":    severity_level,
+            "severity_label":    tissue_type,         # e.g. "Active Infection", "Normal Healing"
             "severity_score":    final_score,
+            "risk_level":        android_risk,
             "healing_details":   healing_results,
             "redness_level":     30.0,
             "discharge_detected": False,
             "discharge_type":    "none",
             "edge_quality":      70,
             "tissue_composition":tissue_composition,
-            "wound_location":    [0, 0, 1000, 1000],
+            "detectedFeatures":  features,
+            "wound_location":    None,
             "processing_time_ms":processing_time,
-            "source":            "local_only",
+            "source":            "clinical_analysis",
             "specialized_metrics": {k: v for k, v in specialized_data.items() if k != 'mask'} if specialized_data else None,
             "is_healed":         clip_category in ["scar", "healed_wound"],
             "boundary_image":    lab_tissue_data.get("boundary_image") if lab_tissue_data else None,
             "overlay_image":     lab_tissue_data.get("overlay_image") if lab_tissue_data else None,
-=======
-            "confidence":        fused["confidence"],
-            "probabilities":     final_probs,
-            "redness_level":     fused["redness_level"],
-            "discharge_detected":fused["discharge_detected"],
-            "discharge_type":    fused["discharge_type"],
-            "edge_quality":      fused["edge_quality"],
-            "tissue_composition":t,
-            "wound_location":    fused["wound_location"],
-            "processing_time_ms":processing_time,
-            "source":            fused["source"],
->>>>>>> origin/main
-        })
+            "burn_detail":       lab_tissue_data.get("burn_detail") if lab_tissue_data else None,
+            "scar_detail":       lab_tissue_data.get("scar_detail") if lab_tissue_data else None,
+        }
+
+        return Response(response_data) if save_to_db else response_data
 
     except Exception as e:
         import traceback
         traceback.print_exc()
         print(f"[CLASSIFY] Local classification failed: {e}")
-        return Response({"success": False, "error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        error_resp = {"success": False, "error": str(e)}
+        return Response(error_resp, status=status.HTTP_500_INTERNAL_SERVER_ERROR) if save_to_db else error_resp
+
+@api_view(['POST'])
+def classify_wound(request):
+    """
+    Classify wound using CLIP + Local CV Analysis.
+    Wraps the internal logic for the public API endpoint.
+    """
+    return _classify_wound_internal(request, save_to_db=True)

@@ -61,7 +61,7 @@ export function QuestionsScreen({ onNavigate, onSubmit }: QuestionsScreenProps) 
   const aiInsights = getAIInsight();
 
   return (
-    <div className="min-h-screen bg-[#F9FBFF] p-4 pb-20">
+    <div className="min-h-screen bg-medical-bg p-4 pb-20">
       {/* Header */}
       <div className="flex items-center gap-4 pt-4 pb-6">
         <button
@@ -304,13 +304,8 @@ export function QuestionsScreen({ onNavigate, onSubmit }: QuestionsScreenProps) 
         onClick={handleSubmit}
         disabled={isLoading}
         className={`w-full mt-6 py-4 px-6 rounded-2xl font-medium text-lg shadow-lg transition-all duration-200 flex items-center justify-center gap-3 ${isLoading
-<<<<<<< HEAD
-          ? 'bg-gray-400 cursor-not-allowed shadow-none'
-          : 'bg-[#2F80ED] hover:bg-[#2563eb] text-white shadow-blue-200'
-=======
             ? 'bg-gray-400 cursor-not-allowed shadow-none'
             : 'bg-[#2F80ED] hover:bg-[#2563eb] text-white shadow-blue-200'
->>>>>>> origin/main
           }`}
       >
         {isLoading ? (
