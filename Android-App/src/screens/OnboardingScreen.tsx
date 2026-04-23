@@ -119,9 +119,12 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
             </button>
           </p>
         )}
+<<<<<<< HEAD
 
         {/* SIMATS Branding */}
         <p className="text-center text-xs text-gray-400 mt-6">Powered by SIMATS Engineering</p>
+=======
+>>>>>>> origin/main
       </div>
     </div>
   );

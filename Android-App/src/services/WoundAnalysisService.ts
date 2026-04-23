@@ -172,6 +172,10 @@ class WoundAnalysisService {
           const imageDataObj = ctx?.getImageData(0, 0, canvas.width, canvas.height);
           let localAnalysis: WoundAnalysisResult;
 
+<<<<<<< HEAD
+=======
+          // 6. Merge Backend Results with Local Analysis
+>>>>>>> origin/main
           const hasBackendData = classification && classification.success;
           const hasRecommendationData = recommendations && recommendations.success;
 
@@ -200,9 +204,18 @@ class WoundAnalysisService {
           const finalDischargeType = (backendDischargeType && backendDischargeType !== 'none') ? backendDischargeType : localAnalysis.dischargeType;
           const finalEdge = (backendEdge !== null && backendEdge !== undefined) ? backendEdge : localAnalysis.edgeQuality;
 
+<<<<<<< HEAD
 
           const finalTissue = this.blendTissueComposition(backendTissue, localAnalysis.tissueColor);
 
+=======
+          // Blending Logic: Use AI results as the authoritative source
+          // Weight: 100% Backend if Gemini used, 90% Backend if TFLite fallback used
+          const backendSource = (hasBackendData && classification.source) ? classification.source : 'local';
+          const finalTissue = this.blendTissueComposition(backendTissue, localAnalysis.tissueColor, backendSource);
+
+          // Backend Risk Level & Severity Mapping (must happen BEFORE score calculation)
+>>>>>>> origin/main
           let finalRiskLevel = localAnalysis.riskLevel;
           if (hasRecommendationData && recommendations.risk_level) {
             const rLevel = recommendations.risk_level.toUpperCase();
@@ -220,6 +233,7 @@ class WoundAnalysisService {
             finalRiskLevel = this.mapBackendToRiskLevel(classification.wound_type || 'Unknown');
           }
 
+<<<<<<< HEAD
           // Granulation logic requested by user: granulation > 45 and (black + yellow < 10)
           const totalGranulation = (finalTissue.red || 0) + (finalTissue.pink || 0);
 
@@ -238,6 +252,23 @@ class WoundAnalysisService {
             if (finalRiskLevel === 'critical') cappedRaw = Math.min(cappedRaw, 30);
             else if (finalRiskLevel === 'infected') cappedRaw = Math.min(cappedRaw, 49);
             else if (finalRiskLevel === 'warning' || String(finalRiskLevel).includes('Monitor closely')) cappedRaw = Math.min(cappedRaw, 64);
+=======
+          // Calculate healing score — pass riskLevel so hard caps are applied inside
+          const backendConfidence = hasBackendData ? (classification.confidence || 80) : localAnalysis.confidence;
+          const healingScore = this.calculateHealingScore(finalRedness, 0, finalEdge, finalTissue, finalDischargeType, backendConfidence, finalRiskLevel);
+
+          // Use recommendation severity to adjust health if available, otherwise use unified score
+          let finalHealth = healingScore;
+          if (hasRecommendationData && recommendations.severity_score !== undefined) {
+            // Map severity_score (0–300 scale) to health (0–100):
+            // severity 0 = perfect health (100), severity 300 = critical (0).
+            const rawHealth = 100 - Math.round((recommendations.severity_score / 300) * 100);
+            // Apply same risk caps to severity-based score too
+            let cappedRaw = Math.max(0, Math.min(100, rawHealth));
+            if (finalRiskLevel === 'critical') cappedRaw = Math.min(cappedRaw, 30);
+            else if (finalRiskLevel === 'infected') cappedRaw = Math.min(cappedRaw, 49);
+            else if (finalRiskLevel === 'warning') cappedRaw = Math.min(cappedRaw, 64);
+>>>>>>> origin/main
             finalHealth = cappedRaw;
           }
 
@@ -532,9 +563,13 @@ class WoundAnalysisService {
     tissueColor?: { pink?: number; black?: number; yellow?: number; red?: number; white?: number },
     dischargeType: string = 'none',
     confidence: number = 80,
+<<<<<<< HEAD
     riskLevel?: string,           // NEW: risk level for hard caps
     previousScore?: number,        // NEW: stability dampener
     symptoms?: PatientAnswers      // NEW: patient-reported symptoms
+=======
+    riskLevel?: string            // NEW: risk level for hard caps
+>>>>>>> origin/main
   ): number {
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -550,6 +585,7 @@ class WoundAnalysisService {
       const black = tissueColor.black || 0;
       const total = pink + red + yellow + white + black;
       if (total > 0) {
+<<<<<<< HEAD
         // Tissue weightings per ANALYSIS_LOGIC.txt:
         //   Pink   = +1.0  (epithelialisation — best sign)
         //   Red    = +0.6  (granulation — good)
@@ -559,6 +595,17 @@ class WoundAnalysisService {
         const raw = (pink * 1.0 + red * 0.6 + yellow * (-1.2) + white * (-0.8) + black * (-3.0));
         // raw is in range ~[-300, 100]; map to [0, 100]
         f1 = clamp(((raw + 200) / 300) * 100, 0, 100);
+=======
+        // Tissue weightings — penalties are now twice as severe as before:
+        //   Pink   = +1.0  (epithelialisation — best sign)
+        //   Red    = +0.6  (granulation — good)
+        //   Yellow = -1.2  (slough — bad, was -0.6)
+        //   White  = -0.8  (fibrin/slough — bad, was -0.4)
+        //   Black  = -3.0  (necrosis — very bad, was -1.5)
+        const raw = (pink * 1.0 + red * 0.6 + yellow * (-1.2) + white * (-0.8) + black * (-3.0));
+        // raw is in range ~[-300, 100]; map to [0, 100]
+        f1 = clamp(50 + raw * 0.5, 0, 100);
+>>>>>>> origin/main
       }
     }
 
@@ -586,6 +633,7 @@ class WoundAnalysisService {
     // Confidence ≥ 60 → no penalty; below 60 → slight downward correction
     const confidencePenalty = confidence < 60 ? (60 - confidence) * 0.3 : 0;
 
+<<<<<<< HEAD
     // ── Symptom-based Penalties ─────────────────────────────────────────────
     let symptomPenaltyValue = 0;
     if (symptoms) {
@@ -615,17 +663,29 @@ class WoundAnalysisService {
       }
     }
 
+=======
+    // ── Weighted Sum (F1–F4 only; confidence removed from additive weights) ──
+    // Weights redistributed: F1=40%, F2=20%, F3=20%, F4=20%
+    const rawScore = (f1 * 0.40) + (f2 * 0.20) + (f3 * 0.20) + (f4 * 0.20) - confidencePenalty;
+    let score = Math.round(clamp(rawScore, 0, 100));
+
+>>>>>>> origin/main
     // ── Hard caps based on clinical risk level ───────────────────────────────
     // Risk level overrides must cap the *number* too, not just the label
     if (riskLevel === 'critical') score = Math.min(score, 30);
     else if (riskLevel === 'infected') score = Math.min(score, 49);
+<<<<<<< HEAD
     else if (riskLevel === 'warning' || String(riskLevel).includes('Monitor closely')) score = Math.min(score, 64);
+=======
+    else if (riskLevel === 'warning') score = Math.min(score, 64);
+>>>>>>> origin/main
 
     return score;
   }
 
   private isWoundPixel(r: number, g: number, b: number): boolean {
     // Detect wound bed colors (strictly excluding healthy dry skin)
+<<<<<<< HEAD
     // Red/Inflamed: Lowered R threshold to 100 to catch darker inflamed tissue
     // Every pixel is scanned using RGB values per ANALYSIS_LOGIC.txt
     const isRed = (r > 150 && g < 100 && b < 100 && (r - g) > 50);
@@ -636,6 +696,17 @@ class WoundAnalysisService {
     const isWhite = (r > 220 && g > 220 && b > 200 && Math.abs(r - g) < 30);
 
     return isRed || isPink || isYellow || isBlack || isWhite;
+=======
+    const isWoundColor = (r > 120 && g < 100 && b < 100 && (r - g) > 40) || // Deep Red (granulation)
+      (r > 200 && g > 130 && b > 130 && (r - g) > 15) || // Vibrant Pink (epithelial)
+      (r > 160 && g > 150 && b < 120 && Math.abs(r - g) < 40) || // Yellow (slough/infection)
+      (r < 50 && g < 50 && b < 50) || // Black (necrosis)
+      (r > 220 && g > 220 && b > 210 && Math.abs(r - g) < 15); // White/Silver (fibrin/slough)
+
+    // IMPORTANT: Healthy skin should NOT be counted as a 'wound pixel'.
+    // This prevents healthy skin from diluting the tissue percentages.
+    return isWoundColor;
+>>>>>>> origin/main
   }
 
   private classifyPixelColor(r: number, g: number, b: number): 'red' | 'pink' | 'yellow' | 'black' | 'white' | 'none' {
@@ -653,10 +724,22 @@ class WoundAnalysisService {
   }
 
   private isPinkTissue(r: number, g: number, b: number): boolean {
+<<<<<<< HEAD
     const saturation = r - Math.max(g, b);
     const isVibrantPink = r > 180 && g > 120 && b > 120 && saturation > 15;
     const isPalePink = r > 160 && g > 140 && b > 140 && r > g && r > b;
     const isSkinTan = r > 120 && g > 100 && b > 80 && (r - g < 25);
+=======
+    // Healing tissue is a "Wet Pink" - higher saturation than dry skin.
+    // Skin tones usually have (R - G) < 40 and G/B are closer to R.
+    const saturation = r - Math.max(g, b);
+    const isVibrantPink = r > 200 && g > 130 && b > 130 && saturation > 15;
+    const isPalePink = r > 180 && g > 150 && b > 150 && r > g && r > b;
+
+    // Distinguish from tan/brown skin
+    const isSkinTan = r > 100 && g > 80 && b > 60 && (r - g < 30);
+
+>>>>>>> origin/main
     return (isVibrantPink || isPalePink) && !isSkinTan;
   }
 
@@ -876,10 +959,13 @@ class WoundAnalysisService {
    */
   public generateStatusInfo(score: number, riskLevel: string): { statusLabel: string; statusColor: string } {
     // Hard overrides from clinical risk level (label always matches risk)
+<<<<<<< HEAD
     if (riskLevel === 'Monitor closely (wounds are open)') {
       return { statusLabel: 'Monitor closely (wounds are open)', statusColor: '#F2C94C' };
     }
 
+=======
+>>>>>>> origin/main
     if (riskLevel === 'critical') {
       return { statusLabel: 'Critical Urgent', statusColor: '#EB5757' };
     }
@@ -901,6 +987,7 @@ class WoundAnalysisService {
       return { statusLabel: 'Low Risk', statusColor: '#27AE60' };
     }
 
+<<<<<<< HEAD
     // Score-based bands
     if (score >= 80) return { statusLabel: 'Low Risk', statusColor: '#27AE60' };
     if (score >= 65) return { statusLabel: 'Low Risk', statusColor: '#219653' };
@@ -909,6 +996,16 @@ class WoundAnalysisService {
     if (score >= 20) return { statusLabel: 'Infected / High Risk', statusColor: '#F2994A' };
 
     return { statusLabel: 'Critical Urgent', statusColor: '#EB5757' };
+=======
+    // Score-based bands — updated to match exact spec thresholds
+    if (score >= 85) return { statusLabel: 'Healing Excellently', statusColor: '#27AE60' };
+    if (score >= 70) return { statusLabel: 'Healing Well', statusColor: '#219653' };
+    if (score >= 55) return { statusLabel: 'Stable / Progressing', statusColor: '#2F80ED' };
+    if (score >= 40) return { statusLabel: 'Needs Monitoring', statusColor: '#F2C94C' };
+    if (score >= 25) return { statusLabel: 'Stalled / Concern', statusColor: '#F2994A' };
+
+    return { statusLabel: 'At Risk / Critical', statusColor: '#EB5757' };
+>>>>>>> origin/main
   }
 
   compareWounds(current: WoundAnalysisResult, previous: WoundAnalysisResult, daysBetween: number): ComparisonResult {
@@ -1469,6 +1566,7 @@ class WoundAnalysisService {
    *   - 90% Backend if TFLite fallback used (clinically better than raw pixels)
    *   - Avoids "Pink" bias by distributing rounding errors proportionally
    */
+<<<<<<< HEAD
   private blendTissueComposition(backend: any | null, local: any): any {
     if (!backend) return local;
 
@@ -1493,6 +1591,27 @@ class WoundAnalysisService {
       yellow: blend(getVal('yellow', 'slough'), local.yellow || 0),
       black: blend(getVal('black', 'necrotic'), local.black || 0),
       white: blend(getVal('white', 'fibrin'), local.white || 0),
+=======
+  private blendTissueComposition(backend: any | null, local: any, source: string = 'local'): any {
+    if (!backend) return local;
+
+    // Determine weights based on source reliability
+    // Gemini (tflite+gemini) is highly reliable for tissue = 100% weight
+    // TFLite fallback = 10% weight (we favor the REAL physical scan 90% in this case)
+    const backendWeight = source === 'tflite+gemini' ? 1.0 : 0.1;
+    const localWeight = 1.0 - backendWeight;
+
+    const blend = (bVal: number, lVal: number) => {
+      return (bVal * backendWeight) + (lVal * localWeight);
+    };
+
+    const blended = {
+      red: blend(backend.red || 0, local.red || 0),
+      pink: blend(backend.pink || 0, local.pink || 0),
+      yellow: blend(backend.yellow || 0, local.yellow || 0),
+      black: blend(backend.black || 0, local.black || 0),
+      white: blend(backend.white || 0, local.white || 0),
+>>>>>>> origin/main
     };
 
     // Normalize to 100%
@@ -1526,6 +1645,7 @@ class WoundAnalysisService {
 
     return rounded;
   }
+<<<<<<< HEAD
 
   /**
    * Repairs legacy analysis data that might have incorrect scores (the 100% bug)
@@ -1610,6 +1730,8 @@ class WoundAnalysisService {
 
     return analysis;
   }
+=======
+>>>>>>> origin/main
 }
 
 export const woundAnalysisService = new WoundAnalysisService();

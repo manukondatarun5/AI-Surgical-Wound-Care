@@ -58,9 +58,13 @@ export function HomeScreen({ onNavigate }: HomeScreenProps) {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-2xl font-semibold text-gray-800">{t('helloStayHealthy')}</h1>
+<<<<<<< HEAD
             <div className="flex items-center gap-2 mt-1">
               <p className="text-gray-500">{t('howCanWeHelp')}</p>
             </div>
+=======
+            <p className="text-gray-500 mt-1">{t('howCanWeHelp')}</p>
+>>>>>>> origin/main
           </div>
         </div>
         <button

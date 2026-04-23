@@ -184,6 +184,14 @@ function AppContent() {
     navigate('login', { replace: true });
   }, [navigate]);
 
+<<<<<<< HEAD
+=======
+  const handleResetOnboarding = useCallback(() => {
+    resetOnboarding();
+    setHasOnboarded(false);
+    navigate('onboarding', { replace: true });
+  }, [navigate]);
+>>>>>>> origin/main
 
   // Redirect to login if not authenticated (and not on auth screens)
   useEffect(() => {
@@ -424,6 +432,10 @@ function AppContent() {
           <ProfileScreen
             onNavigate={navigate}
             onLogout={handleLogout}
+<<<<<<< HEAD
+=======
+            onResetOnboarding={handleResetOnboarding}
+>>>>>>> origin/main
             currentUser={user}
           />
         );
@@ -448,7 +460,10 @@ function AppContent() {
             alt="Splash Screen"
             className="w-full h-full object-cover animate-fade-in"
           />
+<<<<<<< HEAD
           <p className="absolute bottom-6 left-0 right-0 text-center text-xs text-gray-400">Powered by SIMATS Engineering</p>
+=======
+>>>>>>> origin/main
         </div>
       </div>
     );

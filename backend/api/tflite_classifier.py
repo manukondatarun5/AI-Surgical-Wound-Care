@@ -18,6 +18,7 @@ import warnings
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
 
+<<<<<<< HEAD
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     import tensorflow as tf
@@ -29,6 +30,11 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'classification_model.tflite')
+=======
+from PIL import Image
+
+MODEL_PATH = os.path.join(os.path.dirname(__file__), '..', 'models', 'wound_classifier.tflite')
+>>>>>>> origin/main
 MODEL_PATH = os.path.abspath(MODEL_PATH)
 
 # Maps TFLite output class index → app wound type label
@@ -58,9 +64,21 @@ def _get_interpreter():
         if not os.path.exists(MODEL_PATH):
             raise FileNotFoundError(f"TFLite model not found at: {MODEL_PATH}")
         print(f"[TFLite] Loading model from {MODEL_PATH}")
+<<<<<<< HEAD
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             _interpreter = tf.lite.Interpreter(model_path=MODEL_PATH)
+=======
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                import tensorflow as tf
+            _interpreter = tf.lite.Interpreter(model_path=MODEL_PATH)
+        except ImportError:
+            raise RuntimeError(
+                "TensorFlow is not installed. Please install tensorflow-cpu."
+            )
+>>>>>>> origin/main
         _interpreter.allocate_tensors()
         print("[TFLite] Model loaded successfully")
     return _interpreter
@@ -74,6 +92,7 @@ def preprocess_image(image_bytes: bytes) -> np.ndarray:
     return np.expand_dims(arr, axis=0)  # Shape: [1, 224, 224, 3]
 
 
+<<<<<<< HEAD
 def analyze_wound_pixels(image_array: np.ndarray) -> dict:
     """
     Perform pixel-level heuristic analysis for critical markers.
@@ -118,6 +137,20 @@ def classify_image(image_bytes: bytes) -> dict:
     Run TFLite 4-class inference on image bytes.
     Classes: Normal Healing | Delayed Healing | Infection Risk | High Urgency
     The model's softmax output is the final result — no heuristic overrides.
+=======
+def classify_image(image_bytes: bytes) -> dict:
+    """
+    Run TFLite inference on image bytes.
+
+    Returns:
+        {
+          "wound_type": str,
+          "confidence": float (0-100),
+          "probabilities": {label: float (0-100), ...},
+          "tissue_profile": {red, pink, yellow, black, white},
+          "model": "tflite"
+        }
+>>>>>>> origin/main
     """
     interpreter = _get_interpreter()
     input_details = interpreter.get_input_details()
@@ -125,11 +158,15 @@ def classify_image(image_bytes: bytes) -> dict:
 
     tensor = preprocess_image(image_bytes)
 
+<<<<<<< HEAD
     # Run TFLite inference
+=======
+>>>>>>> origin/main
     interpreter.set_tensor(input_details[0]['index'], tensor)
     interpreter.invoke()
 
     raw_output = interpreter.get_tensor(output_details[0]['index'])[0]  # shape [4]
+<<<<<<< HEAD
 
     # Normalize to 100% (handles both softmax and non-softmax outputs)
     raw_sum = float(sum(raw_output))
@@ -147,12 +184,28 @@ def classify_image(image_bytes: bytes) -> dict:
     top_conf = final_probs[top_label]
 
     print(f"[TFLite] Final: {top_label} ({top_conf}%)")
+=======
+    print(f"[TFLite] Raw output: {raw_output}")
+
+    # Convert to percentages
+    probs = {CLASS_LABELS[i]: round(float(raw_output[i]) * 100, 1) for i in range(len(CLASS_LABELS))}
+    top_idx = int(np.argmax(raw_output))
+    top_label = CLASS_LABELS[top_idx]
+    top_conf = round(float(raw_output[top_idx]) * 100, 1)
+
+    print(f"[TFLite] Result: {top_label} ({top_conf}%)")
+>>>>>>> origin/main
 
     return {
         "wound_type": top_label,
         "confidence": top_conf,
+<<<<<<< HEAD
         "probabilities": final_probs,
         "tissue_profile": TISSUE_PROFILES[top_label],
         "heuristics": {},
+=======
+        "probabilities": probs,
+        "tissue_profile": TISSUE_PROFILES[top_label],
+>>>>>>> origin/main
         "model": "tflite",
     }

@@ -69,22 +69,14 @@ AUTH_USER_MODEL = "api.User"
 # ─────────────────────────────────────────────────────────────
 # DATABASE (PostgreSQL via DATABASE_URL)
 # ─────────────────────────────────────────────────────────────
-_db_url = os.getenv("DATABASE_URL")
-
-if not _db_url:
-    raise Exception("DATABASE_URL not set")
-
-_parsed = _urlparse.urlparse(_db_url)
+import dj_database_url
 
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": _parsed.path.lstrip("/"),
-        "USER": _parsed.username,
-        "PASSWORD": _parsed.password,
-        "HOST": _parsed.hostname,
-        "PORT": _parsed.port or 5432,
-    }
+    "default": dj_database_url.config(
+        default=os.getenv("DATABASE_URL"),
+        conn_max_age=600,
+        conn_health_checks=True,
+    )
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -146,12 +138,22 @@ EMAIL_PORT = int(os.getenv("SMTP_PORT", 587))
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = os.getenv("SMTP_USERNAME", "")
 EMAIL_HOST_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+<<<<<<< HEAD
 
 _from_name = os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")
 _from_email = os.getenv("SMTP_FROM_EMAIL", "no-reply@woundcare.com")
 DEFAULT_FROM_EMAIL = f'{_from_name} <{_from_email}>'
 
 SMTP_FROM_NAME = _from_name
+=======
+DEFAULT_FROM_EMAIL = f'{os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")} <{os.getenv("SMTP_FROM_EMAIL", "")}>'
+
+SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "")
+SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Surgical Wound Care")
+
+# Prevent SMTP from hanging the gunicorn worker (10 second limit)
+EMAIL_TIMEOUT = 10
+>>>>>>> origin/main
 
 # ─────────────────────────────────────────────────────────────
 # Templates

@@ -174,8 +174,16 @@ export function LoginScreen({ onNavigate }: LoginScreenProps) {
 
       {/* Footer */}
       <div className="p-6">
+<<<<<<< HEAD
         <p className="text-xs text-gray-500 text-center">
           By signing in, you agree to our <span className="font-semibold text-gray-700">Terms &amp; Conditions</span> and <span className="font-semibold text-gray-700">Privacy Policy</span>
+=======
+        <p className="text-xs text-gray-400 text-center">
+          {t('bySigningIn')}{' '}
+          <button className="text-[#2F80ED]">{t('termsConditions')}</button>
+          {' '}{t('and')}{' '}
+          <button className="text-[#2F80ED]">{t('privacyPolicy')}</button>
+>>>>>>> origin/main
         </p>
         {/* SIMATS Branding */}
         <p className="text-center text-xs text-gray-400 mt-3">Powered by SIMATS Engineering</p>

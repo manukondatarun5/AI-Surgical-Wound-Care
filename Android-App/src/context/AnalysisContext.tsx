@@ -122,10 +122,21 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
         console.log('Fetched remote history:', data.wounds);
 
         const remoteHistory: StoredWoundData[] = data.wounds.map((w: any) => {
+<<<<<<< HEAD
           // Backend returns paths like: uploads/wound_xxx.jpg
           const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
           const cleanPath = w.image_path.replace(/^\/+/, '');
           const imageUrl = w.image_path.includes('http') ? w.image_path : `${apiHost}/${cleanPath}`;
+=======
+          // Backend returns either full absolute URLs (production) or relative paths (local)
+          const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
+          let imageUrl = w.image_path;
+
+          if (imageUrl && !imageUrl.startsWith('http')) {
+            const cleanPath = imageUrl.replace(/^\/+/, '');
+            imageUrl = `${apiHost}/${cleanPath}`;
+          }
+>>>>>>> origin/main
           console.log('Wound image mapping:', { original: w.image_path, final: imageUrl });
 
           // Use persisted analysis if available (Fixes "score not updating" issue)
@@ -241,10 +252,21 @@ export const AnalysisProvider = ({ children }: { children: React.ReactNode }) =>
       const data = await backendAPI.getCases();
       if (data.success && Array.isArray(data.cases)) {
         const mappedCases = data.cases.map((c: any) => {
+<<<<<<< HEAD
           // Backend returns paths like: uploads/wound_xxx.jpg
           const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
           const cleanPath = c.latest_image ? c.latest_image.replace(/^\/+/, '') : '';
           const imageUrl = c.latest_image ? (c.latest_image.includes('http') ? c.latest_image : `${apiHost}/${cleanPath}`) : undefined;
+=======
+          // Backend returns either full absolute URLs (production) or relative paths (local)
+          const apiHost = (import.meta.env.VITE_API_HOST || 'http://localhost:8000').replace(/\/+$/, '');
+          let imageUrl = c.latest_image;
+
+          if (imageUrl && !imageUrl.startsWith('http')) {
+            const cleanPath = imageUrl.replace(/^\/+/, '');
+            imageUrl = `${apiHost}/${cleanPath}`;
+          }
+>>>>>>> origin/main
           console.log('Case image mapping:', { original: c.latest_image, final: imageUrl });
           return {
             ...c,

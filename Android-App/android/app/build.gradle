@@ -1,10 +1,17 @@
 apply plugin: 'com.android.application'
 
 android {
+<<<<<<< HEAD
     namespace = "com.surgiai.woundcare"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.surgiai.woundcare"
+=======
+    namespace = "com.surgical.woundcare"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.surgical.woundcare"
+>>>>>>> origin/main
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -17,6 +24,12 @@ android {
         }
     }
     buildTypes {
+<<<<<<< HEAD
+=======
+        debug {
+            matchingFallbacks = ['release']
+        }
+>>>>>>> origin/main
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

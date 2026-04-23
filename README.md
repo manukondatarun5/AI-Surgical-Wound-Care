@@ -1,33 +1,71 @@
-# Surgical Wound Care App
+# SurgiAI: Powered Surgical Wound Care Tool
 
-This project consists of a full-stack application for surgical wound care monitoring, featuring a web application that can also be packaged for mobile.
+SurgiAI is a 100% private, AI-powered system designed for the remote monitoring and clinical analysis of surgical wounds. It uses local AI models to identify wound types, analyze tissue composition, and provide clinical recommendations without sending sensitive medical data to external APIs.
 
-## Project Structure
+## 🚀 Key Features
 
-- `Web-App/`: The React frontend application (Vite + Tailwind CSS).
-- `backend/`: The Django REST Framework backend API.
-- `Android-App/`: The Android platform files for mobile deployment.
+- **Automated Wound Classification**: Identifies Sutured, Burn, Scar, and Open wounds using local TFLite models.
+- **High-Precision Tissue Analysis**: Quantifies granulation, epithelial, slough, and necrotic tissue using advanced Computer Vision (OpenCV + CLIP).
+- **Clinical Chat & Recommendations**: Local Llama 3 (via Ollama) provides specialized wound care guidance and recovery advice.
+- **Progress Tracking**: Compare multiple scans of the same wound to calculate % area reduction and healing progress.
+- **Mobile & Web Support**: A unified experience across Android (Capacitor) and Web (React).
 
-## How to Run in the Web
+## 📂 Project Structure
 
-To run the application in your web browser, follow these steps:
+- **`backend/`**: Django REST Framework API. Handles AI processing, database management, and authentication.
+- **`Android-App/`**: React Native/Capacitor application for mobile devices.
+- **`Web-App-real/`**: The primary React frontend for desktop/web browsing.
 
-### 1. Start the Backend Server
-The backend must be running for the app to function.
-- **Option 1 (Windows):** Double-click `start_backend.bat` in the root directory.
-- **Option 2 (Manual):**
-  1. Open a terminal in the `backend` directory.
-  2. Activate your virtual environment (`venv\Scripts\activate`).
-  3. Run `python manage.py runserver 0.0.0.0:8000`.
+## 🛠️ Quick Start (Local Development)
 
-### 2. Start the Web App
-- **Option 1 (Windows):** Double-click `start_frontend.bat` in the root directory.
-- **Option 2 (Manual):**
-  1. Open a terminal in the `Web-App` directory.
-  2. Run `npm run dev`.
+### 1. Prerequisites
+- **Python 3.10+**
+- **Node.js 18+**
+- **Ollama** (for local AI chat)
 
-The application will be available at `http://localhost:5173` (or the URL shown in the terminal).
+### 2. Setup the Backend
+```bash
+cd backend
+# 1. Create and activate virtual environment
+python -m venv venv
+source venv/bin/activate  # or venv\Scripts\activate on Windows
 
-## Mobile Deployment
-This app uses **Capacitor** to run on mobile devices. For mobile-specific instructions, please refer to the documentation in the `Android-App` directory.
+# 2. Install dependencies
+pip install -r requirements.txt
 
+# 3. Setup environment variables
+cp .env.example .env  # Update with your details
+
+# 4. Migrate database
+python manage.py migrate
+
+# 5. Start the server
+python manage.py runserver
+```
+
+### 3. Setup the Frontend
+```bash
+cd Web-App-real
+npm install
+npm run dev
+```
+
+## 🌍 Deployment
+
+This backend is designed for deployment on a **VPS** (e.g., DigitalOcean, AWS EC2, or Linode) so you can run the Ollama service alongside your Django backend for 100% privacy.
+
+1. **Server Setup**: Install Ollama on your VPS: `curl -fsSL https://ollama.com/install.sh | sh`.
+2. **Model Setup**: Download the model: `ollama pull llama3.2`.
+3. **Database**: Connect to a PostgreSQL instance via `DATABASE_URL`.
+4. **Environment**: Set `DJANGO_SECRET_KEY`, `OLLAMA_BASE_URL`, and `SMTP_*` variables in your server's environment.
+
+## 🔒 Privacy & Security
+
+This application prioritizes patient privacy. All image processing and tissue analysis happen on the local machine/private server using:
+- **TFLite** (TensorFlow Lite)
+- **OpenCV**
+- **Local CLIP**
+- **Ollama** (Llama 3)
+
+---
+*Disclaimer: This tool is for educational and monitoring purposes. Always consult with a qualified medical professional for any medical concerns.*
